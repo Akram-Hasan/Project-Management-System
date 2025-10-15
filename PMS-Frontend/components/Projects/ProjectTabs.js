@@ -21,9 +21,6 @@ export default function ProjectTabs({
     { id: "files", name: "Files", component: ProjectFiles },
   ];
 
-  const ActiveComponent =
-    tabs.find((tab) => tab.id === activeTab)?.component || ProjectOverview;
-
   return (
     <div className="bg-white rounded-lg shadow-sm border border-gray-200">
       <Tab.Group
@@ -49,9 +46,11 @@ export default function ProjectTabs({
         </Tab.List>
 
         <Tab.Panels>
-          <Tab.Panel className="p-6">
-            <ActiveComponent project={project} canEdit={canEdit} />
-          </Tab.Panel>
+          {tabs.map((tab) => (
+            <Tab.Panel key={tab.id} className="p-6">
+              <tab.component project={project} canEdit={canEdit} />
+            </Tab.Panel>
+          ))}
         </Tab.Panels>
       </Tab.Group>
     </div>

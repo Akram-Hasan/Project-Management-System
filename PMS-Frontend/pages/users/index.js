@@ -58,29 +58,39 @@ export default function UsersPage() {
     },
   });
 
-  // Check if user has permission to access this page
-  if (!hasPermission("manage_users")) {
-    return (
-      <Layout>
-        <div className="flex items-center justify-center min-h-screen">
-          <div className="text-center">
-            <h2 className="text-2xl font-bold text-gray-900 mb-4">
-              Access Denied
-            </h2>
-            <p className="text-gray-600 mb-4">
-              You don't have permission to access this page.
-            </p>
-            <button
-              onClick={() => router.push("/dashboard")}
-              className="bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700"
-            >
-              Back to Dashboard
-            </button>
-          </div>
-        </div>
-      </Layout>
-    );
-  }
+  // Create user mutation
+  const createUserMutation = useMutation(
+    (data) => api.createUser(data),
+    {
+      onSuccess: () => {
+        queryClient.invalidateQueries("users");
+        setShowEditModal(false);
+        setSelectedUser(null);
+        toast.success("User created successfully!");
+      },
+      onError: (error) => {
+        toast.error(error.response?.data?.message || "Failed to create user");
+      },
+    }
+  );
+
+  // Update user mutation
+  const updateUserMutation = useMutation(
+    ({ id, data }) => api.updateUser(id, data),
+    {
+      onSuccess: () => {
+        queryClient.invalidateQueries("users");
+        setShowEditModal(false);
+        setSelectedUser(null);
+        toast.success("User updated successfully!");
+      },
+      onError: (error) => {
+        toast.error(error.response?.data?.message || "Failed to update user");
+      },
+    }
+  );
+
+
 
   const handleSearch = (e) => {
     setSearchTerm(e.target.value);
@@ -104,21 +114,21 @@ export default function UsersPage() {
     setShowEditModal(true);
   };
 
-  // Update user mutation
-  const updateUserMutation = useMutation(
-    ({ id, data }) => api.updateUser(id, data),
-    {
-      onSuccess: () => {
-        queryClient.invalidateQueries("users");
-        setShowEditModal(false);
-        setSelectedUser(null);
-        toast.success("User updated successfully!");
-      },
-      onError: (error) => {
-        toast.error(error.response?.data?.message || "Failed to update user");
-      },
+  const handleAddUser = () => {
+    setSelectedUser(null);
+    setShowEditModal(true);
+  };
+
+  // Handle form submission for both create and update
+  const handleSubmitUser = (data) => {
+    if (selectedUser) {
+      // Editing existing user
+      updateUserMutation.mutate({ id: selectedUser._id, data });
+    } else {
+      // Creating new user
+      createUserMutation.mutate(data);
     }
-  );
+  };
 
   const handleDeleteUser = async (userId) => {
     if (userId === user._id) {
@@ -147,11 +157,7 @@ export default function UsersPage() {
   const roleOptions = [
     { value: "", label: "All Roles" },
     { value: "admin", label: "Admin" },
-    { value: "project_manager", label: "Project Manager" },
-    { value: "team_lead", label: "Team Lead" },
-    { value: "developer", label: "Developer" },
-    { value: "designer", label: "Designer" },
-    { value: "tester", label: "Tester" },
+    { value: "user", label: "User" },
   ];
 
   const departmentOptions = [
@@ -174,11 +180,7 @@ export default function UsersPage() {
   const getRoleColor = (role) => {
     const colors = {
       admin: "bg-red-100 text-red-800",
-      project_manager: "bg-blue-100 text-blue-800",
-      team_lead: "bg-green-100 text-green-800",
-      developer: "bg-purple-100 text-purple-800",
-      designer: "bg-pink-100 text-pink-800",
-      tester: "bg-yellow-100 text-yellow-800",
+      user: "bg-blue-100 text-blue-800",
     };
     return colors[role] || "bg-gray-100 text-gray-800";
   };
@@ -229,12 +231,9 @@ export default function UsersPage() {
             </p>
           </div>
 
-          {hasPermission("create_user") && (
+          {hasPermission(["admin"]) && (
             <button
-              onClick={() => {
-                setSelectedUser(null); // For creating a new user
-                setShowEditModal(true);
-              }}
+              onClick={handleAddUser}
               className="mt-4 sm:mt-0 bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 flex items-center gap-2"
             >
               <PlusIcon className="w-5 h-5" />
@@ -347,28 +346,22 @@ export default function UsersPage() {
         </div>
 
         {/* Users Stats */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 mb-6">
           <div className="bg-white p-4 rounded-lg shadow-sm border border-gray-200">
             <div className="text-2xl font-bold text-blue-600">{totalUsers}</div>
             <div className="text-sm text-gray-600">Total Users</div>
           </div>
           <div className="bg-white p-4 rounded-lg shadow-sm border border-gray-200">
+            <div className="text-2xl font-bold text-red-600">
+              {users.filter((u) => u.role === "admin").length}
+            </div>
+            <div className="text-sm text-gray-600">Admins</div>
+          </div>
+          <div className="bg-white p-4 rounded-lg shadow-sm border border-gray-200">
             <div className="text-2xl font-bold text-green-600">
-              {users.filter((u) => u.role === "developer").length}
+              {users.filter((u) => u.role === "user").length}
             </div>
-            <div className="text-sm text-gray-600">Developers</div>
-          </div>
-          <div className="bg-white p-4 rounded-lg shadow-sm border border-gray-200">
-            <div className="text-2xl font-bold text-purple-600">
-              {users.filter((u) => u.role === "designer").length}
-            </div>
-            <div className="text-sm text-gray-600">Designers</div>
-          </div>
-          <div className="bg-white p-4 rounded-lg shadow-sm border border-gray-200">
-            <div className="text-2xl font-bold text-orange-600">
-              {users.filter((u) => u.role === "project_manager").length}
-            </div>
-            <div className="text-sm text-gray-600">Managers</div>
+            <div className="text-sm text-gray-600">Users</div>
           </div>
         </div>
 
@@ -390,9 +383,9 @@ export default function UsersPage() {
                 ? "Try adjusting your search or filters"
                 : "No users have been added yet"}
             </p>
-            {hasPermission("create_user") && (
+            {hasPermission(["admin"]) && (
               <button
-                onClick={() => router.push("/auth/register")}
+                onClick={handleAddUser}
                 className="bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700"
               >
                 Add First User
@@ -510,7 +503,7 @@ export default function UsersPage() {
                                   </button>
                                 )}
                               </Menu.Item>
-                              {hasPermission("edit_user") && (
+                              {hasPermission(["admin"]) && (
                                 <Menu.Item>
                                   {({ active }) => (
                                     <button
@@ -525,7 +518,7 @@ export default function UsersPage() {
                                   )}
                                 </Menu.Item>
                               )}
-                              {hasPermission("delete_user") &&
+                              {hasPermission(["admin"]) &&
                                 userItem._id !== user._id && (
                                   <Menu.Item>
                                     {({ active }) => (
@@ -560,10 +553,13 @@ export default function UsersPage() {
         {showEditModal && (
           <EditUserModal
             isOpen={showEditModal}
-            onClose={() => setShowEditModal(false)}
-            onSubmit={updateUserMutation.mutate}
-            isLoading={updateUserMutation.isLoading}
-            user={selectedUser} // Pass selected user for editing, null for creating
+            onClose={() => {
+              setShowEditModal(false);
+              setSelectedUser(null);
+            }}
+            onSubmit={handleSubmitUser}
+            isLoading={createUserMutation.isLoading || updateUserMutation.isLoading}
+            user={selectedUser}
           />
         )}
       </div>

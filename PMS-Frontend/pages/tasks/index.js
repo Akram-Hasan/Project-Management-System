@@ -8,12 +8,15 @@ import LoadingSpinner from "../../components/UI/LoadingSpinner";
 import TaskCard from "../../components/Projects/TaskCard";
 import CreateTaskModal from "../../components/Projects/CreateTaskModal";
 import TaskFilters from "../../components/Projects/TaskFilters";
+import AITaskAssistant from "../../components/AI/AITaskAssistant";
+import ViewTaskModal from "../../components/Projects/ViewTaskModal";
 import {
   PlusIcon,
   MagnifyingGlassIcon,
   FunnelIcon,
   ViewColumnsIcon,
   ListBulletIcon,
+  SparklesIcon,
 } from "@heroicons/react/24/outline";
 import toast from "react-hot-toast";
 
@@ -31,8 +34,11 @@ export default function TasksPage() {
     project: "",
   });
   const [showCreateModal, setShowCreateModal] = useState(false);
+  const [showAIAssistant, setShowAIAssistant] = useState(false);
   const [showFilters, setShowFilters] = useState(false);
   const [viewMode, setViewMode] = useState("kanban"); // kanban or list
+  const [selectedTask, setSelectedTask] = useState(null);
+  const [showViewModal, setShowViewModal] = useState(false);
 
   // Fetch all tasks
   const {
@@ -101,6 +107,7 @@ export default function TasksPage() {
     { id: "todo", title: "To Do", color: "bg-gray-100" },
     { id: "in_progress", title: "In Progress", color: "bg-blue-100" },
     { id: "review", title: "Review", color: "bg-yellow-100" },
+    { id: "testing", title: "Testing", color: "bg-purple-100" },
     { id: "completed", title: "Completed", color: "bg-green-100" },
   ];
 
@@ -110,6 +117,18 @@ export default function TasksPage() {
     } catch (error) {
       console.error("Error creating task:", error);
     }
+  };
+
+  const handleAITaskGenerated = (aiTask) => {
+    // Pre-fill the create task modal with AI-generated data
+    setShowCreateModal(true);
+    // You can pass the AI task data to the modal or store it in state
+    handleCreateTask(aiTask);
+  };
+
+  const handleViewTask = (task) => {
+    setSelectedTask(task);
+    setShowViewModal(true);
   };
 
   const handleSearch = (e) => {
@@ -177,13 +196,22 @@ export default function TasksPage() {
           </div>
 
           {hasPermission("create_task") && (
-            <button
-              onClick={() => setShowCreateModal(true)}
-              className="mt-4 sm:mt-0 bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 flex items-center gap-2"
-            >
-              <PlusIcon className="w-5 h-5" />
-              Create Task
-            </button>
+            <div className="mt-4 sm:mt-0 flex gap-2">
+              <button
+                onClick={() => setShowAIAssistant(true)}
+                className="bg-gradient-to-r from-blue-600 to-purple-600 text-white px-4 py-2 rounded-lg hover:from-blue-700 hover:to-purple-700 flex items-center gap-2 transition-all"
+              >
+                <SparklesIcon className="w-5 h-5" />
+                AI Assistant
+              </button>
+              <button
+                onClick={() => setShowCreateModal(true)}
+                className="bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 flex items-center gap-2"
+              >
+                <PlusIcon className="w-5 h-5" />
+                Create Task
+              </button>
+            </div>
           )}
         </div>
 
@@ -329,7 +357,7 @@ export default function TasksPage() {
           </div>
         ) : viewMode === "kanban" ? (
           /* Kanban View */
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-6">
             {columns.map((column) => (
               <div
                 key={column.id}
@@ -353,6 +381,7 @@ export default function TasksPage() {
                       task={task}
                       canEdit={hasPermission("edit_task")}
                       compact={true}
+                      onView={() => handleViewTask(task)}
                       onEdit={() => router.push(`/tasks/${task._id}/edit`)}
                       onDelete={() => {
                         if (
@@ -399,7 +428,11 @@ export default function TasksPage() {
                 </thead>
                 <tbody className="bg-white divide-y divide-gray-200">
                   {tasks.map((task) => (
-                    <tr key={task._id} className="hover:bg-gray-50">
+                    <tr
+                      key={task._id}
+                      className="hover:bg-gray-50 cursor-pointer"
+                      onClick={() => handleViewTask(task)}
+                    >
                       <td className="px-6 py-4 whitespace-nowrap">
                         <div>
                           <div className="text-sm font-medium text-gray-900">
@@ -479,6 +512,23 @@ export default function TasksPage() {
             </div>
           </div>
         )}
+
+        {/* View Task Modal */}
+        <ViewTaskModal
+          task={selectedTask}
+          isOpen={showViewModal}
+          onClose={() => {
+            setShowViewModal(false);
+            setSelectedTask(null);
+          }}
+        />
+
+        {/* AI Task Assistant */}
+        <AITaskAssistant
+          isOpen={showAIAssistant}
+          onClose={() => setShowAIAssistant(false)}
+          onTaskGenerated={handleAITaskGenerated}
+        />
 
         {/* Create Task Modal */}
         {showCreateModal && (

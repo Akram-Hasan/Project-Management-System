@@ -3,10 +3,15 @@ import { useRouter } from "next/router";
 import Link from "next/link";
 import { useAuth } from "../../contexts/AuthContext";
 import { EyeIcon, EyeSlashIcon } from "@heroicons/react/24/outline";
+import { validateField } from "../../utils/validation";
 import Head from "next/head";
 
 export default function Login() {
   const [formData, setFormData] = useState({
+    email: "",
+    password: "",
+  });
+  const [formErrors, setFormErrors] = useState({
     email: "",
     password: "",
   });
@@ -23,16 +28,33 @@ export default function Login() {
     }
   }, [isAuthenticated, router]);
 
+  const validateForm = () => {
+    const errors = {
+      email: validateField("email", formData.email),
+      password: validateField("password", formData.password),
+    };
+    setFormErrors(errors);
+    return !Object.values(errors).some(error => error !== "");
+  };
+
   const handleChange = (e) => {
+    const { name, value } = e.target;
     setFormData({
       ...formData,
-      [e.target.name]: e.target.value,
+      [name]: value,
+    });
+    // Real-time validation
+    setFormErrors({
+      ...formErrors,
+      [name]: validateField(name, value),
     });
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    await login(formData);
+    if (validateForm()) {
+      await login(formData);
+    }
   };
 
   if (isAuthenticated) {
@@ -79,11 +101,14 @@ export default function Login() {
                     type="email"
                     autoComplete="email"
                     required
-                    className="form-input"
+                    className={`form-input ${formErrors.email ? 'border-red-500' : ''}`}
                     placeholder="Enter your email"
                     value={formData.email}
                     onChange={handleChange}
                   />
+                  {formErrors.email && (
+                    <p className="mt-1 text-sm text-red-600">{formErrors.email}</p>
+                  )}
                 </div>
 
                 {/* Password */}
@@ -98,11 +123,14 @@ export default function Login() {
                       type={showPassword ? "text" : "password"}
                       autoComplete="current-password"
                       required
-                      className="form-input pr-10"
+                      className={`form-input pr-10 ${formErrors.password ? 'border-red-500' : ''}`}
                       placeholder="Enter your password"
                       value={formData.password}
                       onChange={handleChange}
                     />
+                    {formErrors.password && (
+                      <p className="mt-1 text-sm text-red-600">{formErrors.password}</p>
+                    )}
                     <button
                       type="button"
                       className="absolute inset-y-0 right-0 pr-3 flex items-center"
@@ -172,38 +200,7 @@ export default function Login() {
             </div>
           </div>
 
-          {/* Sign up link */}
-          <div className="text-center">
-            <p className="text-sm text-secondary-600">
-              Don't have an account?{" "}
-              <Link
-                href="/auth/register"
-                className="font-medium text-primary-600 hover:text-primary-500 transition-colors"
-              >
-                Sign up here
-              </Link>
-            </p>
-          </div>
 
-          {/* Demo Credentials */}
-          <div className="card bg-secondary-50 border-secondary-200">
-            <div className="card-body">
-              <h3 className="text-sm font-medium text-secondary-900 mb-2">
-                Demo Credentials
-              </h3>
-              <div className="space-y-1 text-xs text-secondary-600">
-                <p>
-                  <strong>Admin:</strong> admin@mobiloitte.com / admin123
-                </p>
-                <p>
-                  <strong>PM:</strong> pm@mobiloitte.com / pm123
-                </p>
-                <p>
-                  <strong>Developer:</strong> dev@mobiloitte.com / dev123
-                </p>
-              </div>
-            </div>
-          </div>
         </div>
       </div>
     </>

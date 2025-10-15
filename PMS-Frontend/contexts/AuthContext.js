@@ -137,7 +137,7 @@ export const AuthProvider = ({ children }) => {
       dispatch({ type: AUTH_ACTIONS.LOGIN_START });
 
       const response = await authAPI.login(credentials);
-      const { token, user } = response.data.data;
+      const { token, user } = response.data;
 
       // Store in cookies
       Cookies.set("token", token, { expires: 7 }); // 7 days
@@ -166,7 +166,7 @@ export const AuthProvider = ({ children }) => {
       dispatch({ type: AUTH_ACTIONS.REGISTER_START });
 
       const response = await authAPI.register(userData);
-      const { token, user } = response.data.data;
+      const { token, user } = response.data;
 
       // Store in cookies
       Cookies.set("token", token, { expires: 7 });

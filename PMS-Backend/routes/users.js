@@ -4,6 +4,7 @@ const {
   authenticateToken,
   requireAdmin,
   requireManager,
+  optionalAuth,
 } = require("../middleware/auth");
 const {
   validatePagination,
@@ -14,11 +15,10 @@ const router = express.Router();
 
 // @route   GET /api/users
 // @desc    Get all users with pagination and filtering
-// @access  Private (Admin/Manager)
+// @access  Private (All authenticated users)
 router.get(
   "/",
   authenticateToken,
-  requireManager,
   validatePagination,
   async (req, res) => {
     try {
@@ -72,9 +72,211 @@ router.get(
   }
 );
 
+// @route   POST /api/users
+// @desc    Create a new user (Admin only - internal user creation)
+// @access  Private (Admin)
+router.post(
+  "/",
+  authenticateToken,
+  requireAdmin,
+  async (req, res) => {
+    try {
+      const {
+        name,
+        email,
+        password,
+        role,
+        department,
+        phone,
+        designation,
+        skills,
+      } = req.body;
+
+      // Validate required fields
+      if (!name || !email || !password) {
+        return res.status(400).json({
+          success: false,
+          message: "Name, email, and password are required",
+        });
+      }
+
+      // Check if user already exists
+      const existingUser = await User.findOne({ email });
+      if (existingUser) {
+        return res.status(400).json({
+          success: false,
+          message: "User with this email already exists",
+        });
+      }
+
+      // Create new user
+      const user = new User({
+        name,
+        email,
+        password,
+        role: role || "user",
+        department: department || "development",
+        phone,
+        designation,
+        skills: skills || [],
+        isActive: true,
+      });
+
+      await user.save();
+
+      res.status(201).json({
+        success: true,
+        message: "User created successfully",
+        data: {
+          user: {
+            id: user._id,
+            name: user.name,
+            email: user.email,
+            role: user.role,
+            department: user.department,
+            phone: user.phone,
+            designation: user.designation,
+            skills: user.skills,
+            isActive: user.isActive,
+          },
+        },
+      });
+    } catch (error) {
+      console.error("Create user error:", error);
+      res.status(500).json({
+        success: false,
+        message: "Failed to create user",
+        error:
+          process.env.NODE_ENV === "development"
+            ? error.message
+            : "Internal server error",
+      });
+    }
+  }
+);
+
+// @route   GET /api/users/stats/overview
+// @desc    Get user statistics
+// @access  Private (All authenticated users)
+router.get(
+  "/stats/overview",
+  authenticateToken,
+  async (req, res) => {
+    try {
+      const totalUsers = await User.countDocuments();
+      const activeUsers = await User.countDocuments({ isActive: true });
+      const inactiveUsers = totalUsers - activeUsers;
+
+      // Users by role
+      const usersByRole = await User.aggregate([
+        { $group: { _id: "$role", count: { $sum: 1 } } },
+        { $sort: { count: -1 } },
+      ]);
+
+      // Users by department
+      const usersByDepartment = await User.aggregate([
+        { $group: { _id: "$department", count: { $sum: 1 } } },
+        { $sort: { count: -1 } },
+      ]);
+
+      // Recent registrations (last 30 days)
+      const thirtyDaysAgo = new Date();
+      thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
+
+      const recentRegistrations = await User.countDocuments({
+        createdAt: { $gte: thirtyDaysAgo },
+      });
+
+      res.json({
+        success: true,
+        data: {
+          totalUsers,
+          activeUsers,
+          inactiveUsers,
+          usersByRole,
+          usersByDepartment,
+          recentRegistrations,
+        },
+      });
+    } catch (error) {
+      console.error("Get user stats error:", error);
+      res.status(500).json({
+        success: false,
+        message: "Failed to fetch user statistics",
+      });
+    }
+  }
+);
+
+// @route   GET /api/users/available
+// @desc    Get available users for team assignment
+// @access  Private (All authenticated users)
+router.get("/available", authenticateToken, async (req, res) => {
+  try {
+    const { role, department, limit = 100 } = req.query;
+
+    const filter = { isActive: true };
+    if (role) filter.role = role;
+    if (department) filter.department = department;
+
+    const users = await User.find(filter)
+      .select("name email role department avatar designation")
+      .sort({ name: 1 })
+      .limit(parseInt(limit));
+
+    res.json({
+      success: true,
+      data: { users },
+    });
+  } catch (error) {
+    console.error("Get available users error:", error);
+    res.status(500).json({
+      success: false,
+      message: "Failed to fetch available users",
+    });
+  }
+});
+
+// @route   GET /api/users/search
+// @desc    Search users by name or email
+// @access  Private
+router.get("/search", authenticateToken, async (req, res) => {
+  try {
+    const { q, limit = 10 } = req.query;
+
+    if (!q || q.trim().length < 2) {
+      return res.status(400).json({
+        success: false,
+        message: "Search query must be at least 2 characters long",
+      });
+    }
+
+    const users = await User.find({
+      $or: [
+        { name: { $regex: q, $options: "i" } },
+        { email: { $regex: q, $options: "i" } },
+      ],
+      isActive: true,
+    })
+      .select("name email role department avatar")
+      .limit(parseInt(limit));
+
+    res.json({
+      success: true,
+      data: { users },
+    });
+  } catch (error) {
+    console.error("Search users error:", error);
+    res.status(500).json({
+      success: false,
+      message: "Failed to search users",
+    });
+  }
+});
+
 // @route   GET /api/users/:id
 // @desc    Get user by ID
-// @access  Private
+// @access  Private (All authenticated users)
 router.get(
   "/:id",
   authenticateToken,
@@ -93,17 +295,7 @@ router.get(
         });
       }
 
-      // Check if user can view this profile
-      if (
-        req.user._id.toString() !== req.params.id &&
-        !["admin", "project_manager"].includes(req.user.role)
-      ) {
-        return res.status(403).json({
-          success: false,
-          message: "Access denied",
-        });
-      }
-
+      // All authenticated users can view user profiles
       res.json({
         success: true,
         data: { user },
@@ -231,96 +423,5 @@ router.delete(
     }
   }
 );
-
-// @route   GET /api/users/stats/overview
-// @desc    Get user statistics
-// @access  Private (Admin/Manager)
-router.get(
-  "/stats/overview",
-  authenticateToken,
-  requireManager,
-  async (req, res) => {
-    try {
-      const totalUsers = await User.countDocuments();
-      const activeUsers = await User.countDocuments({ isActive: true });
-      const inactiveUsers = totalUsers - activeUsers;
-
-      // Users by role
-      const usersByRole = await User.aggregate([
-        { $group: { _id: "$role", count: { $sum: 1 } } },
-        { $sort: { count: -1 } },
-      ]);
-
-      // Users by department
-      const usersByDepartment = await User.aggregate([
-        { $group: { _id: "$department", count: { $sum: 1 } } },
-        { $sort: { count: -1 } },
-      ]);
-
-      // Recent registrations (last 30 days)
-      const thirtyDaysAgo = new Date();
-      thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
-
-      const recentRegistrations = await User.countDocuments({
-        createdAt: { $gte: thirtyDaysAgo },
-      });
-
-      res.json({
-        success: true,
-        data: {
-          totalUsers,
-          activeUsers,
-          inactiveUsers,
-          usersByRole,
-          usersByDepartment,
-          recentRegistrations,
-        },
-      });
-    } catch (error) {
-      console.error("Get user stats error:", error);
-      res.status(500).json({
-        success: false,
-        message: "Failed to fetch user statistics",
-      });
-    }
-  }
-);
-
-// @route   GET /api/users/search
-// @desc    Search users by name or email
-// @access  Private
-router.get("/search", authenticateToken, async (req, res) => {
-  try {
-    const { q, limit = 10 } = req.query;
-
-    if (!q || q.trim().length < 2) {
-      return res.status(400).json({
-        success: false,
-        message: "Search query must be at least 2 characters long",
-      });
-    }
-
-    const users = await User.find({
-      $or: [
-        { name: { $regex: q, $options: "i" } },
-        { email: { $regex: q, $options: "i" } },
-      ],
-      isActive: true,
-    })
-      .select("name email role department avatar")
-      .limit(parseInt(limit));
-
-    res.json({
-      success: true,
-      data: { users },
-    });
-  } catch (error) {
-    console.error("Search users error:", error);
-    res.status(500).json({
-      success: false,
-      message: "Failed to search users",
-    });
-  }
-});
 
 module.exports = router;

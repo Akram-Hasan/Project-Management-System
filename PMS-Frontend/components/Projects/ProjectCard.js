@@ -47,10 +47,22 @@ export default function ProjectCard({ project, onEdit, onView, onDelete }) {
 
   const calculateProgress = () => {
     if (!project.tasks || project.tasks.length === 0) return 0;
+    const totalTasks = project.tasks.length;
     const completedTasks = project.tasks.filter(
       (task) => task.status === "completed"
     ).length;
-    return Math.round((completedTasks / project.tasks.length) * 100);
+    return Math.round((completedTasks / totalTasks) * 100);
+  };
+
+  const getStatusLabel = (status) => {
+    const labels = {
+      planning: "Planning",
+      active: "Active",
+      on_hold: "On Hold",
+      completed: "Completed",
+      cancelled: "Cancelled"
+    };
+    return labels[status] || status;
   };
 
   const progress = calculateProgress();
@@ -176,22 +188,33 @@ export default function ProjectCard({ project, onEdit, onView, onDelete }) {
       <div className="px-6 py-3 bg-gray-50 rounded-b-lg">
         <div className="grid grid-cols-2 gap-4 text-sm">
           <div className="flex items-center text-gray-600">
-            <CalendarIcon className="w-4 h-4 mr-2" />
-            <span>Due: {formatDate(project.endDate)}</span>
+            <CalendarIcon className="w-4 h-4 mr-2 flex-shrink-0" />
+            <span className="truncate" title={`Start: ${formatDate(project.startDate)} - End: ${formatDate(project.endDate)}`}>
+              Due: {formatDate(project.endDate)}
+            </span>
           </div>
           <div className="flex items-center text-gray-600">
-            <UserGroupIcon className="w-4 h-4 mr-2" />
+            <UserGroupIcon className="w-4 h-4 mr-2 flex-shrink-0" />
             <span>{project.teamMembers?.length || 0} members</span>
           </div>
           <div className="flex items-center text-gray-600">
-            <ClockIcon className="w-4 h-4 mr-2" />
+            <ClockIcon className="w-4 h-4 mr-2 flex-shrink-0" />
             <span>{project.tasks?.length || 0} tasks</span>
           </div>
           <div className="flex items-center text-gray-600">
-            <CurrencyDollarIcon className="w-4 h-4 mr-2" />
-            <span>{formatCurrency(project.budget)}</span>
+            <CurrencyDollarIcon className="w-4 h-4 mr-2 flex-shrink-0" />
+            <span className="truncate">{formatCurrency(project.budget)}</span>
           </div>
         </div>
+        {/* Project Manager */}
+        {project.projectManager && (
+          <div className="mt-3 pt-3 border-t border-gray-200">
+            <div className="flex items-center text-xs text-gray-500">
+              <span className="font-medium">PM:</span>
+              <span className="ml-1 truncate">{project.projectManager.name || 'N/A'}</span>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );

@@ -6,6 +6,7 @@ import toast from "react-hot-toast";
 const api = axios.create({
   baseURL: process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000/api",
   timeout: 10000,
+  withCredentials: true,
   headers: {
     "Content-Type": "application/json",
   },
@@ -24,6 +25,16 @@ api.interceptors.request.use(
     return Promise.reject(error);
   }
 );
+
+// Project APIs
+export const getProjects = async (filters = {}) => {
+  try {
+    const response = await api.get("/projects", { params: filters });
+    return response.data;
+  } catch (error) {
+    throw error;
+  }
+};
 
 // Response interceptor to handle errors
 api.interceptors.response.use(
@@ -63,59 +74,62 @@ api.interceptors.response.use(
 
 // API endpoints
 export const authAPI = {
-  login: (credentials) => api.post("/auth/login", credentials),
-  register: (userData) => api.post("/auth/register", userData),
-  getProfile: () => api.get("/auth/me"),
-  updateProfile: (data) => api.put("/auth/profile", data),
-  changePassword: (data) => api.put("/auth/change-password", data),
-  refreshToken: () => api.post("/auth/refresh-token"),
-  logout: () => api.post("/auth/logout"),
+  login: (credentials) => api.post("/auth/login", credentials).then(res => res.data),
+  register: (userData) => api.post("/auth/register", userData).then(res => res.data),
+  getProfile: () => api.get("/auth/me").then(res => res.data),
+  updateProfile: (data) => api.put("/auth/profile", data).then(res => res.data),
+  changePassword: (data) => api.put("/auth/change-password", data).then(res => res.data),
+  refreshToken: () => api.post("/auth/refresh-token").then(res => res.data),
+  logout: () => api.post("/auth/logout").then(res => res.data),
 };
 
 export const usersAPI = {
-  getUsers: (params) => api.get("/users", { params }),
-  getUser: (id) => api.get(`/users/${id}`),
-  updateUser: (id, data) => api.put(`/users/${id}`, data),
-  deleteUser: (id) => api.delete(`/users/${id}`),
-  searchUsers: (query) => api.get("/users/search", { params: { q: query } }),
-  getUserStats: () => api.get("/users/stats/overview"),
+  getUsers: (params) => api.get("/users", { params }).then(res => res.data),
+  getUser: (id) => api.get(`/users/${id}`).then(res => res.data),
+  createUser: (data) => api.post("/users", data).then(res => res.data),
+  updateUser: (id, data) => api.put(`/users/${id}`, data).then(res => res.data),
+  deleteUser: (id) => api.delete(`/users/${id}`).then(res => res.data),
+  searchUsers: (query) => api.get("/users/search", { params: { q: query } }).then(res => res.data),
+  getUserStats: () => api.get("/users/stats/overview").then(res => res.data),
+  getAvailableUsers: (params) => api.get("/users/available", { params }).then(res => res.data),
 };
 
 export const projectsAPI = {
-  getProjects: (params) => api.get("/projects", { params }),
-  getProject: (id) => api.get(`/projects/${id}`),
-  createProject: (data) => api.post("/projects", data),
-  updateProject: (id, data) => api.put(`/projects/${id}`, data),
-  deleteProject: (id) => api.delete(`/projects/${id}`),
-  getProjectStats: (id) => api.get(`/projects/${id}/stats`),
+  getProjects: (params) => api.get("/projects", { params }).then(res => res.data),
+  getProjectsList: () => api.get("/projects/list").then(res => res.data),
+  getProject: (id) => api.get(`/projects/${id}`).then(res => res.data),
+  createProject: (data) => api.post("/projects", data).then(res => res.data),
+  updateProject: (id, data) => api.put(`/projects/${id}`, data).then(res => res.data),
+  deleteProject: (id) => api.delete(`/projects/${id}`).then(res => res.data),
+  getProjectStats: (id) => api.get(`/projects/${id}/stats`).then(res => res.data),
   addProjectMember: (projectId, userId) =>
-    api.post(`/projects/${projectId}/members`, { userId }),
+    api.post(`/projects/${projectId}/members`, { userId }).then(res => res.data),
   removeProjectMember: (projectId, userId) =>
-    api.delete(`/projects/${projectId}/members/${userId}`),
+    api.delete(`/projects/${projectId}/members/${userId}`).then(res => res.data),
 };
 
 export const tasksAPI = {
-  getTasks: (params) => api.get("/tasks", { params }),
-  getTask: (id) => api.get(`/tasks/${id}`),
-  createTask: (data) => api.post("/tasks", data),
-  updateTask: (id, data) => api.put(`/tasks/${id}`, data),
-  deleteTask: (id) => api.delete(`/tasks/${id}`),
-  addComment: (id, data) => api.post(`/tasks/${id}/comments`, data),
-  addSubtask: (id, data) => api.post(`/tasks/${id}/subtasks`, data),
+  getTasks: (params) => api.get("/tasks", { params }).then(res => res.data),
+  getTask: (id) => api.get(`/tasks/${id}`).then(res => res.data),
+  createTask: (data) => api.post("/tasks", data).then(res => res.data),
+  updateTask: (id, data) => api.put(`/tasks/${id}`, data).then(res => res.data),
+  deleteTask: (id) => api.delete(`/tasks/${id}`).then(res => res.data),
+  addComment: (id, data) => api.post(`/tasks/${id}/comments`, data).then(res => res.data),
+  addSubtask: (id, data) => api.post(`/tasks/${id}/subtasks`, data).then(res => res.data),
   toggleSubtask: (taskId, subtaskId) =>
-    api.put(`/tasks/${taskId}/subtasks/${subtaskId}`),
+    api.put(`/tasks/${taskId}/subtasks/${subtaskId}`).then(res => res.data),
 };
 
 export const teamsAPI = {
-  getTeams: (params) => api.get("/teams", { params }),
-  getTeam: (id) => api.get(`/teams/${id}`),
-  createTeam: (data) => api.post("/teams", data),
-  updateTeam: (id, data) => api.put(`/teams/${id}`, data),
-  deleteTeam: (id) => api.delete(`/teams/${id}`),
-  addMember: (id, data) => api.post(`/teams/${id}/members`, data),
+  getTeams: (params) => api.get("/teams", { params }).then(res => res.data),
+  getTeam: (id) => api.get(`/teams/${id}`).then(res => res.data),
+  createTeam: (data) => api.post("/teams", data).then(res => res.data),
+  updateTeam: (id, data) => api.put(`/teams/${id}`, data).then(res => res.data),
+  deleteTeam: (id) => api.delete(`/teams/${id}`).then(res => res.data),
+  addMember: (id, data) => api.post(`/teams/${id}/members`, data).then(res => res.data),
   removeMember: (teamId, userId) =>
-    api.delete(`/teams/${teamId}/members/${userId}`),
-  getTeamStats: () => api.get("/teams/stats/overview"),
+    api.delete(`/teams/${teamId}/members/${userId}`).then(res => res.data),
+  getTeamStats: () => api.get("/teams/stats/overview").then(res => res.data),
 };
 
 // Utility functions
@@ -166,13 +180,16 @@ const mainAPI = {
   // Users
   getUsers: usersAPI.getUsers,
   getUser: usersAPI.getUser,
+  createUser: usersAPI.createUser,
   updateUser: usersAPI.updateUser,
   deleteUser: usersAPI.deleteUser,
   searchUsers: usersAPI.searchUsers,
   getUserStats: usersAPI.getUserStats,
+  getAvailableUsers: usersAPI.getAvailableUsers,
 
   // Projects
   getProjects: projectsAPI.getProjects,
+  getProjectsList: projectsAPI.getProjectsList,
   getProject: projectsAPI.getProject,
   createProject: projectsAPI.createProject,
   updateProject: projectsAPI.updateProject,

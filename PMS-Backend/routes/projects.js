@@ -2,7 +2,7 @@ const express = require("express");
 const Project = require("../models/Project");
 const Task = require("../models/Task");
 const User = require("../models/User");
-const { authenticateToken, requireManager } = require("../middleware/auth");
+const { authenticateToken, requireManager, optionalAuth } = require("../middleware/auth");
 const {
   validateProject,
   validateObjectId,
@@ -11,10 +11,36 @@ const {
 
 const router = express.Router();
 
+// @route   GET /api/projects/list
+// @desc    Get list of project names for selection (lightweight endpoint)
+// @access  Public (no authentication required)
+router.get("/list", async (req, res) => {
+  try {
+    // Only fetch active projects
+    const filter = { isArchived: false };
+
+    // Fetch only _id and name fields for lightweight response
+    const projects = await Project.find(filter)
+      .select("_id name status")
+      .sort({ name: 1 }); // Sort alphabetically
+
+    res.json({
+      success: true,
+      data: { projects },
+    });
+  } catch (error) {
+    console.error("Get project list error:", error);
+    res.status(500).json({
+      success: false,
+      message: "Failed to fetch project list",
+    });
+  }
+});
+
 // @route   GET /api/projects
 // @desc    Get all projects with pagination and filtering
-// @access  Private
-router.get("/", authenticateToken, validatePagination, async (req, res) => {
+// @access  Public (optional auth for filtering)
+router.get("/", optionalAuth, async (req, res) => {
   try {
     const page = parseInt(req.query.page) || 1;
     const limit = parseInt(req.query.limit) || 10;
@@ -23,8 +49,8 @@ router.get("/", authenticateToken, validatePagination, async (req, res) => {
     // Build filter object
     const filter = {};
 
-    // Non-admin users can only see projects they're involved in
-    if (!["admin", "project_manager"].includes(req.user.role)) {
+    // If user is authenticated and not admin/PM, filter their projects
+    if (req.user && !["admin", "project_manager"].includes(req.user.role)) {
       filter.$or = [
         { projectManager: req.user._id },
         { "teamMembers.user": req.user._id },
@@ -81,17 +107,9 @@ router.get("/", authenticateToken, validatePagination, async (req, res) => {
 
 // @route   POST /api/projects
 // @desc    Create new project
-// @access  Private (All authenticated users)
-router.post("/", authenticateToken, validateProject, async (req, res) => {
+// @access  Public (no authentication required)
+router.post("/", optionalAuth, async (req, res) => {
   try {
-    console.log(
-      "Project creation request from user:",
-      req.user.email,
-      "Role:",
-      req.user.role
-    );
-    console.log("Request body:", req.body);
-
     const {
       name,
       description,
@@ -102,9 +120,18 @@ router.post("/", authenticateToken, validateProject, async (req, res) => {
       client,
       teamMembers,
       tags,
+      projectManager,
     } = req.body;
 
-    // Verify team members exist
+    // Basic validation
+    if (!name || name.trim().length === 0) {
+      return res.status(400).json({
+        success: false,
+        message: "Project name is required",
+      });
+    }
+
+    // Verify team members exist if provided
     if (teamMembers && teamMembers.length > 0) {
       const userIds = teamMembers.map((member) => member.user);
       const users = await User.find({ _id: { $in: userIds } });
@@ -119,23 +146,25 @@ router.post("/", authenticateToken, validateProject, async (req, res) => {
 
     const project = new Project({
       name,
-      description,
-      startDate,
-      endDate,
-      priority,
+      description: description || "",
+      startDate: startDate || new Date(),
+      endDate: endDate || new Date(Date.now() + 30 * 24 * 60 * 60 * 1000), // Default 30 days
+      priority: priority || "medium",
       budget,
       client,
-      projectManager: req.user._id,
+      projectManager: projectManager || (req.user ? req.user._id : null),
       teamMembers: teamMembers || [],
       tags: tags || [],
     });
 
     await project.save();
 
-    // Update user's projects array
-    await User.findByIdAndUpdate(req.user._id, {
-      $addToSet: { projects: project._id },
-    });
+    // Update user's projects array if user exists
+    if (project.projectManager) {
+      await User.findByIdAndUpdate(project.projectManager, {
+        $addToSet: { projects: project._id },
+      });
+    }
 
     // Update team members' projects array
     if (teamMembers && teamMembers.length > 0) {
@@ -151,11 +180,13 @@ router.post("/", authenticateToken, validateProject, async (req, res) => {
       { path: "teamMembers.user", select: "name email role avatar" },
     ]);
 
-    // Emit real-time update
-    req.io.emit("project-created", {
-      project: project,
-      createdBy: req.user,
-    });
+    // Emit real-time update if io is available
+    if (req.io) {
+      req.io.emit("project-created", {
+        project: project,
+        createdBy: req.user,
+      });
+    }
 
     res.status(201).json({
       success: true,

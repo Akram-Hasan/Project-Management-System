@@ -37,10 +37,14 @@ export default function CreateProjectModal({
   const [errors, setErrors] = useState({});
 
   // Fetch users for team member selection
-  const { data: usersData } = useQuery("users", () => api.getUsers(), {
-    enabled: isOpen,
-    staleTime: 5 * 60 * 1000, // 5 minutes
-  });
+  const { data: usersData } = useQuery(
+    "availableUsers",
+    () => api.getAvailableUsers(),
+    {
+      enabled: isOpen,
+      staleTime: 5 * 60 * 1000, // 5 minutes
+    }
+  );
 
   const users = usersData?.data?.users || [];
 
@@ -106,22 +110,12 @@ export default function CreateProjectModal({
   const validateForm = () => {
     const newErrors = {};
 
+    // Only validate the project name - everything else is optional
     if (!formData.name.trim()) {
       newErrors.name = "Project name is required";
     }
 
-    if (!formData.description.trim()) {
-      newErrors.description = "Project description is required";
-    }
-
-    if (!formData.startDate) {
-      newErrors.startDate = "Start date is required";
-    }
-
-    if (!formData.endDate) {
-      newErrors.endDate = "End date is required";
-    }
-
+    // Optional validations - only validate if user provides the data
     if (
       formData.startDate &&
       formData.endDate &&
@@ -272,7 +266,7 @@ export default function CreateProjectModal({
 
                     <div>
                       <label className="block text-sm font-medium text-gray-700 mb-1">
-                        Description *
+                        Description
                       </label>
                       <textarea
                         name="description"
@@ -342,7 +336,7 @@ export default function CreateProjectModal({
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                       <div>
                         <label className="block text-sm font-medium text-gray-700 mb-1">
-                          Start Date *
+                          Start Date
                         </label>
                         <input
                           type="date"
@@ -364,7 +358,7 @@ export default function CreateProjectModal({
 
                       <div>
                         <label className="block text-sm font-medium text-gray-700 mb-1">
-                          End Date *
+                          End Date
                         </label>
                         <input
                           type="date"

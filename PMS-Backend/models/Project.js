@@ -10,8 +10,9 @@ const projectSchema = new mongoose.Schema(
     },
     description: {
       type: String,
-      required: [true, "Project description is required"],
+      trim: true,
       maxlength: [1000, "Description cannot exceed 1000 characters"],
+      default: "",
     },
     status: {
       type: String,
@@ -25,16 +26,12 @@ const projectSchema = new mongoose.Schema(
     },
     startDate: {
       type: Date,
-      required: [true, "Start date is required"],
+      default: Date.now,
     },
     endDate: {
       type: Date,
-      required: [true, "End date is required"],
-      validate: {
-        validator: function (value) {
-          return value > this.startDate;
-        },
-        message: "End date must be after start date",
+      default: function() {
+        return new Date(Date.now() + 30 * 24 * 60 * 60 * 1000); // Default 30 days from now
       },
     },
     budget: {
@@ -59,7 +56,6 @@ const projectSchema = new mongoose.Schema(
     projectManager: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "User",
-      required: [true, "Project manager is required"],
     },
     teamMembers: [
       {

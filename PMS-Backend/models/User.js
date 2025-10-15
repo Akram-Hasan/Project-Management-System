@@ -28,15 +28,8 @@ const userSchema = new mongoose.Schema(
     },
     role: {
       type: String,
-      enum: [
-        "admin",
-        "project_manager",
-        "team_lead",
-        "developer",
-        "designer",
-        "tester",
-      ],
-      default: "developer",
+      enum: ["admin", "user"],
+      default: "user",
     },
     department: {
       type: String,

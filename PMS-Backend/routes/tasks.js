@@ -1,7 +1,7 @@
 const express = require("express");
 const Task = require("../models/Task");
 const Project = require("../models/Project");
-const { authenticateToken } = require("../middleware/auth");
+const { authenticateToken, optionalAuth } = require("../middleware/auth");
 const {
   validateTask,
   validateObjectId,
@@ -12,8 +12,8 @@ const router = express.Router();
 
 // @route   GET /api/tasks
 // @desc    Get all tasks with pagination and filtering
-// @access  Private
-router.get("/", authenticateToken, validatePagination, async (req, res) => {
+// @access  Public (optional auth for filtering)
+router.get("/", optionalAuth, async (req, res) => {
   try {
     const page = parseInt(req.query.page) || 1;
     const limit = parseInt(req.query.limit) || 10;
@@ -22,8 +22,8 @@ router.get("/", authenticateToken, validatePagination, async (req, res) => {
     // Build filter object
     const filter = {};
 
-    // Non-admin users can only see tasks from their projects
-    if (!["admin", "project_manager"].includes(req.user.role)) {
+    // If user is authenticated and not admin/PM, filter their tasks
+    if (req.user && !["admin", "project_manager"].includes(req.user.role)) {
       const userProjects = await Project.find({
         $or: [
           { projectManager: req.user._id },
@@ -31,7 +31,13 @@ router.get("/", authenticateToken, validatePagination, async (req, res) => {
         ],
       }).select("_id");
 
-      filter.project = { $in: userProjects.map((p) => p._id) };
+      // Only filter by project if user has projects
+      if (userProjects.length > 0) {
+        filter.$or = [
+          { project: { $in: userProjects.map((p) => p._id) } },
+          { project: null }, // Include tasks without a project
+        ];
+      }
     }
 
     if (req.query.status) filter.status = req.query.status;
@@ -91,8 +97,8 @@ router.get("/", authenticateToken, validatePagination, async (req, res) => {
 
 // @route   POST /api/tasks
 // @desc    Create new task
-// @access  Private
-router.post("/", authenticateToken, validateTask, async (req, res) => {
+// @access  Public (no authentication required)
+router.post("/", optionalAuth, async (req, res) => {
   try {
     const {
       title,
@@ -103,60 +109,49 @@ router.post("/", authenticateToken, validateTask, async (req, res) => {
       dueDate,
       estimatedHours,
       tags,
+      createdBy,
     } = req.body;
 
-    // Verify project exists and user has access
-    const projectDoc = await Project.findById(project);
-    if (!projectDoc) {
-      return res.status(404).json({
-        success: false,
-        message: "Project not found",
-      });
-    }
-
-    // Check if user has access to create tasks in this project
-    const hasAccess =
-      ["admin", "project_manager"].includes(req.user.role) ||
-      projectDoc.projectManager.toString() === req.user._id.toString() ||
-      projectDoc.isTeamMember(req.user._id);
-
-    if (!hasAccess) {
-      return res.status(403).json({
-        success: false,
-        message: "Access denied to this project",
-      });
-    }
-
-    // Verify assignee is part of the project (if provided)
-    if (
-      assignedTo &&
-      !projectDoc.isTeamMember(assignedTo) &&
-      projectDoc.projectManager.toString() !== assignedTo
-    ) {
+    // Basic validation
+    if (!title || title.trim().length === 0) {
       return res.status(400).json({
         success: false,
-        message: "Assigned user is not part of this project",
+        message: "Task title is required",
       });
+    }
+
+    // Project is now optional - verify only if provided
+    let projectDoc = null;
+    if (project) {
+      projectDoc = await Project.findById(project);
+      if (!projectDoc) {
+        return res.status(404).json({
+          success: false,
+          message: "Project not found",
+        });
+      }
     }
 
     const task = new Task({
       title,
-      description,
-      priority,
-      project,
-      assignedTo,
-      createdBy: req.user._id,
-      dueDate,
-      estimatedHours,
+      description: description || "",
+      priority: priority || "medium",
+      project: project || null, // Can be null
+      assignedTo: assignedTo || null,
+      createdBy: createdBy || (req.user ? req.user._id : null),
+      dueDate: dueDate || null,
+      estimatedHours: estimatedHours || 0,
       tags: tags || [],
     });
 
     await task.save();
 
-    // Add task to project
-    await Project.findByIdAndUpdate(project, {
-      $push: { tasks: task._id },
-    });
+    // Add task to project only if project exists
+    if (project && projectDoc) {
+      await Project.findByIdAndUpdate(project, {
+        $push: { tasks: task._id },
+      });
+    }
 
     await task.populate([
       { path: "project", select: "name status" },
@@ -164,11 +159,13 @@ router.post("/", authenticateToken, validateTask, async (req, res) => {
       { path: "createdBy", select: "name email" },
     ]);
 
-    // Emit real-time update
-    req.io.to(`project-${project}`).emit("task-created", {
-      task: task,
-      createdBy: req.user,
-    });
+    // Emit real-time update if io is available
+    if (req.io && project) {
+      req.io.to(`project-${project}`).emit("task-created", {
+        task: task,
+        createdBy: req.user,
+      });
+    }
 
     res.status(201).json({
       success: true,

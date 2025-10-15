@@ -8,6 +8,17 @@ module.exports = {
   ],
   theme: {
     extend: {
+      screens: {
+        '3xl': '1920px',
+      },
+      maxWidth: {
+        '8xl': '1400px',
+        '9xl': '1600px',
+      },
+      spacing: {
+        '18': '4.5rem',
+        '22': '5.5rem',
+      },
       colors: {
         primary: {
           50: "#eff6ff",

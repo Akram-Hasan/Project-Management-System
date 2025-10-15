@@ -14,7 +14,7 @@ export default function EditUserModal({
     email: "",
     password: "",
     confirmPassword: "",
-    role: "developer",
+    role: "user",
     department: "",
     phone: "",
     designation: "",
@@ -32,7 +32,7 @@ export default function EditUserModal({
           email: user.email || "",
           password: "",
           confirmPassword: "",
-          role: user.role || "developer",
+          role: user.role || "user",
           department: user.department || "",
           phone: user.phone || "",
           designation: user.designation || "",
@@ -44,7 +44,7 @@ export default function EditUserModal({
           email: "",
           password: "",
           confirmPassword: "",
-          role: "developer",
+          role: "user",
           department: "",
           phone: "",
           designation: "",
@@ -153,7 +153,7 @@ export default function EditUserModal({
       email: "",
       password: "",
       confirmPassword: "",
-      role: "developer",
+      role: "user",
       department: "",
       phone: "",
       designation: "",
@@ -334,11 +334,7 @@ export default function EditUserModal({
                     >
                       <option value="">Select a role</option>
                       <option value="admin">Admin</option>
-                      <option value="project_manager">Project Manager</option>
-                      <option value="team_lead">Team Lead</option>
-                      <option value="developer">Developer</option>
-                      <option value="designer">Designer</option>
-                      <option value="tester">Tester</option>
+                      <option value="user">User</option>
                     </select>
                     {errors.role && (
                       <p className="mt-1 text-sm text-red-600">{errors.role}</p>

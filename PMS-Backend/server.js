@@ -4,6 +4,7 @@ const cors = require("cors");
 const dotenv = require("dotenv");
 const http = require("http");
 const socketIo = require("socket.io");
+const { seedDefaultAdmin } = require("./scripts/seedAdmin");
 
 // Load environment variables
 dotenv.config();
@@ -31,6 +32,8 @@ app.use(
   cors({
     origin: process.env.FRONTEND_URL || "http://localhost:3000",
     credentials: true,
+    methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+    allowedHeaders: ["Content-Type", "Authorization"],
   })
 );
 app.use(express.json({ limit: "10mb" }));
@@ -45,8 +48,10 @@ mongoose
       useUnifiedTopology: true,
     }
   )
-  .then(() => {
+  .then(async () => {
     console.log("✅ Connected to MongoDB successfully");
+    // Seed default admin account
+    await seedDefaultAdmin();
   })
   .catch((error) => {
     console.error("❌ MongoDB connection error:", error);

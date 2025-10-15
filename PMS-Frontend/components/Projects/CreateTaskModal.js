@@ -29,6 +29,7 @@ export default function CreateTaskModal({
     estimatedHours: "",
     assignedTo: "",
     tags: [],
+    project: "", // For when project is null
   });
 
   const [errors, setErrors] = useState({});
@@ -36,21 +37,33 @@ export default function CreateTaskModal({
 
   // Fetch project team members
   const { data: usersData } = useQuery(
-    ["project-users", project._id],
-    () => api.getUsers(),
+    ["availableUsers"],
+    () => api.getAvailableUsers(),
     {
       enabled: isOpen,
       staleTime: 5 * 60 * 1000, // 5 minutes
     }
   );
 
+  // Fetch projects when project prop is null (for dashboard)
+  const { data: projectsData } = useQuery(
+    ["projectsList"],
+    () => api.getProjectsList(),
+    {
+      enabled: isOpen && !project,
+      staleTime: 5 * 60 * 1000, // 5 minutes
+    }
+  );
+
   const users = usersData?.data?.users || [];
-  const projectTeamMembers = project.teamMembers || [];
+  const projects = projectsData?.data?.projects || [];
+  const projectTeamMembers = project?.teamMembers || [];
 
   const statusOptions = [
     { value: "todo", label: "To Do" },
     { value: "in_progress", label: "In Progress" },
     { value: "review", label: "Review" },
+    { value: "testing", label: "Testing" },
     { value: "completed", label: "Completed" },
   ];
 
@@ -58,7 +71,7 @@ export default function CreateTaskModal({
     { value: "low", label: "Low" },
     { value: "medium", label: "Medium" },
     { value: "high", label: "High" },
-    { value: "urgent", label: "Urgent" },
+    { value: "critical", label: "Critical" },
   ];
 
   useEffect(() => {
@@ -72,11 +85,12 @@ export default function CreateTaskModal({
         estimatedHours: "",
         assignedTo: "",
         tags: [],
+        project: project?._id || "",
       });
       setTagInput("");
       setErrors({});
     }
-  }, [isOpen]);
+  }, [isOpen, project]);
 
   const handleInputChange = (e) => {
     const { name, value } = e.target;
@@ -121,16 +135,14 @@ export default function CreateTaskModal({
   const validateForm = () => {
     const newErrors = {};
 
+    // Only validate title - project is now optional
     if (!formData.title.trim()) {
       newErrors.title = "Task title is required";
     }
 
+    // Optional validations - only if user provides data
     if (formData.estimatedHours && isNaN(parseFloat(formData.estimatedHours))) {
       newErrors.estimatedHours = "Estimated hours must be a valid number";
-    }
-
-    if (formData.dueDate && new Date(formData.dueDate) < new Date()) {
-      newErrors.dueDate = "Due date cannot be in the past";
     }
 
     setErrors(newErrors);
@@ -146,10 +158,11 @@ export default function CreateTaskModal({
 
     const submitData = {
       ...formData,
+      project: project?._id || formData.project,
       estimatedHours: formData.estimatedHours
         ? parseFloat(formData.estimatedHours)
         : undefined,
-      createdBy: user._id,
+      createdBy: user?._id, // Optional - only if user is logged in
     };
 
     onSubmit(submitData);
@@ -238,6 +251,39 @@ export default function CreateTaskModal({
                         className="w-full px-3 py-2 border border-gray-300 rounded-md focus:ring-2 focus:ring-blue-500 focus:border-transparent"
                         placeholder="Describe the task..."
                       />
+                    </div>
+
+                    {/* Project selector - show for both dashboard and project page */}
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700 mb-1">
+                        Project
+                      </label>
+                      <select
+                        name="project"
+                        value={formData.project}
+                        onChange={handleInputChange}
+                        className={`w-full px-3 py-2 border rounded-md focus:ring-2 focus:ring-blue-500 focus:border-transparent ${
+                          errors.project ? "border-red-300" : "border-gray-300"
+                        }`}
+                      >
+                        <option value="">None (No Project)</option>
+                        {!project && projects.length > 0 ? (
+                          projects.map((proj) => (
+                            <option key={proj._id} value={proj._id}>
+                              {proj.name}
+                            </option>
+                          ))
+                        ) : project ? (
+                          <option value={project._id}>{project.name}</option>
+                        ) : (
+                          <option disabled>Loading projects...</option>
+                        )}
+                      </select>
+                      {errors.project && (
+                        <p className="text-red-500 text-xs mt-1">
+                          {errors.project}
+                        </p>
+                      )}
                     </div>
 
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">

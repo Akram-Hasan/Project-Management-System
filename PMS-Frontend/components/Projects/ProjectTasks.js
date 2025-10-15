@@ -19,6 +19,7 @@ const columns = [
   { id: "todo", title: "To Do", color: "bg-gray-100" },
   { id: "in_progress", title: "In Progress", color: "bg-blue-100" },
   { id: "review", title: "Review", color: "bg-yellow-100" },
+  { id: "testing", title: "Testing", color: "bg-purple-100" },
   { id: "completed", title: "Completed", color: "bg-green-100" },
 ];
 
@@ -43,11 +44,37 @@ export default function ProjectTasks({ project, canEdit }) {
     error,
   } = useQuery(
     ["project-tasks", project._id, filters, searchTerm],
-    () =>
-      api.getTasks({ projectId: project._id, ...filters, search: searchTerm }),
+    async () => {
+      const response = await api.getTasks({ 
+        project: project._id, 
+        ...filters, 
+        search: searchTerm 
+      });
+      console.log("Tasks API Response:", response);
+      return response;
+    },
     {
       enabled: !!project._id,
       staleTime: 30000, // 30 seconds
+    }
+  );
+
+  // Create task mutation
+  const createTaskMutation = useMutation(
+    async (taskData) => {
+      const response = await api.createTask(taskData);
+      return response;
+    },
+    {
+      onSuccess: () => {
+        queryClient.invalidateQueries(["project-tasks", project._id]);
+        queryClient.invalidateQueries(["project", project._id]);
+        setShowCreateModal(false);
+        toast.success("Task created successfully!");
+      },
+      onError: (error) => {
+        toast.error(error.response?.data?.message || "Failed to create task");
+      },
     }
   );
 
@@ -57,6 +84,7 @@ export default function ProjectTasks({ project, canEdit }) {
     {
       onSuccess: () => {
         queryClient.invalidateQueries(["project-tasks", project._id]);
+        queryClient.invalidateQueries(["project", project._id]);
         toast.success("Task updated successfully");
       },
       onError: (error) => {
@@ -64,18 +92,6 @@ export default function ProjectTasks({ project, canEdit }) {
       },
     }
   );
-
-  // Create task mutation
-  const createTaskMutation = useMutation(api.createTask, {
-    onSuccess: () => {
-      queryClient.invalidateQueries(["project-tasks", project._id]);
-      setShowCreateModal(false);
-      toast.success("Task created successfully!");
-    },
-    onError: (error) => {
-      toast.error(error.response?.data?.message || "Failed to create task");
-    },
-  });
 
   const tasks = tasksData?.data?.tasks || [];
 
@@ -247,7 +263,7 @@ export default function ProjectTasks({ project, canEdit }) {
       {/* Tasks Display */}
       {viewMode === "kanban" ? (
         <DragDropContext onDragEnd={handleDragEnd}>
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4">
             {columns.map((column) => (
               <div key={column.id} className="bg-gray-50 rounded-lg p-4">
                 <div className="flex items-center justify-between mb-4">

@@ -9,6 +9,7 @@ import {
   PencilIcon,
   TrashIcon,
   ChatBubbleLeftIcon,
+  EyeIcon,
 } from "@heroicons/react/24/outline";
 import { Menu, Transition } from "@headlessui/react";
 import { Fragment } from "react";
@@ -17,13 +18,14 @@ const priorityColors = {
   low: "bg-blue-100 text-blue-800",
   medium: "bg-yellow-100 text-yellow-800",
   high: "bg-orange-100 text-orange-800",
-  urgent: "bg-red-100 text-red-800",
+  critical: "bg-red-100 text-red-800",
 };
 
 const statusColors = {
   todo: "bg-gray-100 text-gray-800",
   in_progress: "bg-blue-100 text-blue-800",
   review: "bg-yellow-100 text-yellow-800",
+  testing: "bg-purple-100 text-purple-800",
   completed: "bg-green-100 text-green-800",
 };
 
@@ -33,6 +35,7 @@ export default function TaskCard({
   compact = true,
   onEdit,
   onDelete,
+  onView,
 }) {
   const { user } = useAuth();
   const [isDeleting, setIsDeleting] = useState(false);
@@ -99,6 +102,19 @@ export default function TaskCard({
             leaveTo="transform opacity-0 scale-95"
           >
             <Menu.Items className="absolute right-0 z-10 mt-2 w-48 origin-top-right rounded-md bg-white py-1 shadow-lg ring-1 ring-black ring-opacity-5 focus:outline-none">
+              <Menu.Item>
+                {({ active }) => (
+                  <button
+                    onClick={onView}
+                    className={`${
+                      active ? "bg-gray-100" : ""
+                    } flex w-full items-center px-4 py-2 text-sm text-gray-700`}
+                  >
+                    <EyeIcon className="w-4 h-4 mr-3" />
+                    View Details
+                  </button>
+                )}
+              </Menu.Item>
               {canEditTask && (
                 <Menu.Item>
                   {({ active }) => (

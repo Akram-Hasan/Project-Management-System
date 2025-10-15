@@ -89,11 +89,11 @@ const requireRole = (roles) => {
 // Check if user is admin
 const requireAdmin = requireRole(["admin"]);
 
-// Check if user is admin or project manager
-const requireManager = requireRole(["admin", "project_manager"]);
+// For backward compatibility - requireManager now also requires admin
+const requireManager = requireRole(["admin"]);
 
-// Check if user is team lead or above
-const requireTeamLead = requireRole(["admin", "project_manager", "team_lead"]);
+// For backward compatibility - requireTeamLead now also requires admin
+const requireTeamLead = requireRole(["admin"]);
 
 // Optional authentication (doesn't fail if no token)
 const optionalAuth = async (req, res, next) => {

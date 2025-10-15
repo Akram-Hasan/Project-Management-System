@@ -11,6 +11,7 @@ const taskSchema = new mongoose.Schema(
     description: {
       type: String,
       maxlength: [2000, "Description cannot exceed 2000 characters"],
+      default: "",
     },
     status: {
       type: String,
@@ -25,7 +26,7 @@ const taskSchema = new mongoose.Schema(
     project: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "Project",
-      required: [true, "Project is required"],
+      // Made optional - tasks can exist without a project
     },
     assignedTo: {
       type: mongoose.Schema.Types.ObjectId,
@@ -34,7 +35,6 @@ const taskSchema = new mongoose.Schema(
     createdBy: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "User",
-      required: [true, "Creator is required"],
     },
     dueDate: {
       type: Date,
@@ -42,6 +42,7 @@ const taskSchema = new mongoose.Schema(
     estimatedHours: {
       type: Number,
       min: [0, "Estimated hours cannot be negative"],
+      default: 0,
     },
     actualHours: {
       type: Number,

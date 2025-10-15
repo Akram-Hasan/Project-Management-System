@@ -26,9 +26,14 @@ export default function ProjectsPage() {
     priority: "",
     department: "",
     projectManager: "",
+    page: 1,
+    limit: 10
   });
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [showFilters, setShowFilters] = useState(false);
+  const [showEditModal, setShowEditModal] = useState(false);
+  const [projectToEdit, setProjectToEdit] = useState(null);
+  const [hasMore, setHasMore] = useState(true);
 
   // Fetch projects with filters
   const {
@@ -44,6 +49,9 @@ export default function ProjectsPage() {
     }
   );
 
+  const projects = projectsData?.data?.projects || [];
+  const totalProjects = projectsData?.data?.pagination?.total || 0;
+  
   // Create project mutation
   const createProjectMutation = useMutation(api.createProject, {
     onSuccess: () => {
@@ -55,6 +63,21 @@ export default function ProjectsPage() {
       toast.error(error.response?.data?.message || "Failed to create project");
     },
   });
+
+  const getProjectStats = () => {
+    const activeProjects = projects.filter(p => p.status === "active").length;
+    const planningProjects = projects.filter(p => p.status === "planning").length;
+    const completedProjects = projects.filter(p => p.status === "completed").length;
+    
+    return {
+      total: totalProjects,
+      active: activeProjects,
+      planning: planningProjects,
+      completed: completedProjects,
+    };
+  };
+
+  const stats = getProjectStats();
 
   const handleCreateProject = async (projectData) => {
     try {
@@ -69,7 +92,11 @@ export default function ProjectsPage() {
   };
 
   const handleFilterChange = (newFilters) => {
-    setFilters((prev) => ({ ...prev, ...newFilters }));
+    setFilters(prev => ({
+      ...prev,
+      ...newFilters,
+      page: 1 // Reset to first page when filters change
+    }));
   };
 
   const clearFilters = () => {
@@ -78,12 +105,29 @@ export default function ProjectsPage() {
       priority: "",
       department: "",
       projectManager: "",
+      page: 1,
+      limit: 10
     });
     setSearchTerm("");
   };
 
-  const projects = projectsData?.data?.projects || [];
-  const totalProjects = projectsData?.data?.total || 0;
+  const handleEditProject = (project) => {
+    // Set project to edit and open modal
+    setProjectToEdit(project);
+    setShowEditModal(true);
+  };
+
+  const handleDeleteProject = async (projectId) => {
+    if (window.confirm("Are you sure you want to delete this project?")) {
+      try {
+        await api.deleteProject(projectId);
+        toast.success("Project deleted successfully");
+        queryClient.invalidateQueries("projects");
+      } catch (error) {
+        toast.error(error.response?.data?.message || "Failed to delete project");
+      }
+    }
+  };
 
   if (error) {
     return (
@@ -93,9 +137,11 @@ export default function ProjectsPage() {
             <h2 className="text-2xl font-bold text-gray-900 mb-4">
               Error Loading Projects
             </h2>
-            <p className="text-gray-600 mb-4">{error.message}</p>
+            <p className="text-gray-600 mb-4">
+              {error.response?.data?.message || error.message}
+            </p>
             <button
-              onClick={() => window.location.reload()}
+              onClick={() => queryClient.invalidateQueries("projects")}
               className="bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700"
             >
               Retry
@@ -170,25 +216,25 @@ export default function ProjectsPage() {
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
           <div className="bg-white p-4 rounded-lg shadow-sm border border-gray-200">
             <div className="text-2xl font-bold text-blue-600">
-              {totalProjects}
+              {stats.total}
             </div>
             <div className="text-sm text-gray-600">Total Projects</div>
           </div>
           <div className="bg-white p-4 rounded-lg shadow-sm border border-gray-200">
             <div className="text-2xl font-bold text-green-600">
-              {projects.filter((p) => p.status === "active").length}
+              {stats.active}
             </div>
             <div className="text-sm text-gray-600">Active</div>
           </div>
           <div className="bg-white p-4 rounded-lg shadow-sm border border-gray-200">
             <div className="text-2xl font-bold text-yellow-600">
-              {projects.filter((p) => p.status === "planning").length}
+              {stats.planning}
             </div>
             <div className="text-sm text-gray-600">Planning</div>
           </div>
           <div className="bg-white p-4 rounded-lg shadow-sm border border-gray-200">
             <div className="text-2xl font-bold text-gray-600">
-              {projects.filter((p) => p.status === "completed").length}
+              {stats.completed}
             </div>
             <div className="text-sm text-gray-600">Completed</div>
           </div>
@@ -239,22 +285,29 @@ export default function ProjectsPage() {
               <ProjectCard
                 key={project._id}
                 project={project}
-                onEdit={() => router.push(`/projects/${project._id}/edit`)}
+                onEdit={() => handleEditProject(project)}
                 onView={() => router.push(`/projects/${project._id}`)}
+                onDelete={() => handleDeleteProject(project._id)}
               />
             ))}
           </div>
         )}
 
-        {/* Create Project Modal */}
-        {showCreateModal && (
-          <CreateProjectModal
-            isOpen={showCreateModal}
-            onClose={() => setShowCreateModal(false)}
-            onSubmit={handleCreateProject}
-            isLoading={createProjectMutation.isLoading}
-          />
-        )}
+        {/* Modals */}
+        <CreateProjectModal
+          isOpen={showCreateModal}
+          onClose={() => setShowCreateModal(false)}
+          onSubmit={async (data) => {
+            try {
+              await createProjectMutation.mutateAsync(data);
+              setShowCreateModal(false);
+              toast.success("Project created successfully!");
+            } catch (error) {
+              toast.error(error.message || "Failed to create project");
+            }
+          }}
+          isLoading={createProjectMutation.isLoading}
+        />
       </div>
     </Layout>
   );

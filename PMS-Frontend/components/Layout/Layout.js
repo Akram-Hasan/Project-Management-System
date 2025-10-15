@@ -35,19 +35,19 @@ export default function Layout({ children }) {
   }
 
   return (
-    <div className="h-screen flex overflow-hidden bg-secondary-50">
+    <div className="h-screen flex overflow-hidden bg-gray-50">
       {/* Sidebar */}
       <Sidebar sidebarOpen={sidebarOpen} setSidebarOpen={setSidebarOpen} />
 
       {/* Main content */}
-      <div className="flex flex-col w-0 flex-1 overflow-hidden">
+      <div className="flex flex-col flex-1 md:pl-64">
         {/* Header */}
         <Header setSidebarOpen={setSidebarOpen} />
 
         {/* Page content */}
         <main className="flex-1 relative overflow-y-auto focus:outline-none">
-          <div className="py-6">
-            <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="py-6 lg:py-8">
+            <div className="max-w-[1400px] mx-auto px-4 sm:px-6 lg:px-8 2xl:px-10">
               {children}
             </div>
           </div>

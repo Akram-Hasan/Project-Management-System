@@ -46,7 +46,7 @@ router.post("/register", validateUserRegistration, async (req, res) => {
       name,
       email,
       password,
-      role: role || "developer",
+      role: role || "user",
       department: department || "development",
       phone,
       designation,
@@ -307,16 +307,7 @@ router.post("/update-role", authenticateToken, async (req, res) => {
   try {
     const { role } = req.body;
 
-    if (
-      ![
-        "admin",
-        "project_manager",
-        "team_lead",
-        "developer",
-        "designer",
-        "tester",
-      ].includes(role)
-    ) {
+    if (!["admin", "user"].includes(role)) {
       return res.status(400).json({
         success: false,
         message: "Invalid role",

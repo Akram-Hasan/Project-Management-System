@@ -1,36 +1,27 @@
-import { Fragment } from "react";
+import { Fragment, useState } from "react";
 import { Dialog, Transition } from "@headlessui/react";
 import { useRouter } from "next/router";
 import Link from "next/link";
 import { useAuth } from "../../contexts/AuthContext";
+import EditUserModal from "../Users/EditUserModal";
+import { useMutation, useQueryClient } from "react-query";
+import { api } from "../../utils/api";
+import toast from "react-hot-toast";
 import {
   XMarkIcon,
   HomeIcon,
   FolderIcon,
   CheckIcon,
   UsersIcon,
-  ChartBarIcon,
   CogIcon,
-  UserGroupIcon,
+  PlusIcon,
 } from "@heroicons/react/24/outline";
 
 const navigation = [
   { name: "Dashboard", href: "/dashboard", icon: HomeIcon, roles: ["all"] },
   { name: "Projects", href: "/projects", icon: FolderIcon, roles: ["all"] },
   { name: "Tasks", href: "/tasks", icon: CheckIcon, roles: ["all"] },
-  { name: "Teams", href: "/teams", icon: UserGroupIcon, roles: ["all"] },
-  {
-    name: "Users",
-    href: "/users",
-    icon: UsersIcon,
-    roles: ["admin", "project_manager"],
-  },
-  {
-    name: "Analytics",
-    href: "/analytics",
-    icon: ChartBarIcon,
-    roles: ["admin", "project_manager"],
-  },
+  { name: "Users", href: "/users", icon: UsersIcon, roles: ["all"] },
   { name: "Settings", href: "/settings", icon: CogIcon, roles: ["all"] },
 ];
 
@@ -41,6 +32,24 @@ function classNames(...classes) {
 export default function Sidebar({ sidebarOpen, setSidebarOpen }) {
   const router = useRouter();
   const { user, hasPermission } = useAuth();
+  const queryClient = useQueryClient();
+  const [showCreateUserModal, setShowCreateUserModal] = useState(false);
+
+  // Create user mutation
+  const createUserMutation = useMutation((data) => api.createUser(data), {
+    onSuccess: () => {
+      queryClient.invalidateQueries("users");
+      setShowCreateUserModal(false);
+      toast.success("User created successfully!");
+    },
+    onError: (error) => {
+      toast.error(error.response?.data?.message || "Failed to create user");
+    },
+  });
+
+  const handleCreateUser = (data) => {
+    createUserMutation.mutate(data);
+  };
 
   // Filter navigation based on user role
   const filteredNavigation = navigation.filter((item) => {
@@ -95,6 +104,20 @@ export default function Sidebar({ sidebarOpen, setSidebarOpen }) {
               </Link>
             );
           })}
+
+          {/* Create User Button (Admin Only) */}
+          {user?.role === "admin" && (
+            <button
+              onClick={() => setShowCreateUserModal(true)}
+              className="w-full group flex items-center px-3 py-3 text-sm font-medium rounded-md text-secondary-600 hover:bg-green-50 hover:text-green-700 transition-colors duration-150 border border-dashed border-secondary-300 hover:border-green-400 mt-2"
+            >
+              <PlusIcon
+                className="text-secondary-400 group-hover:text-green-500 mr-3 flex-shrink-0 h-5 w-5"
+                aria-hidden="true"
+              />
+              Create User
+            </button>
+          )}
         </nav>
 
         {/* User info */}
@@ -187,11 +210,22 @@ export default function Sidebar({ sidebarOpen, setSidebarOpen }) {
       </Transition.Root>
 
       {/* Static sidebar for desktop */}
-      <div className="hidden md:flex md:w-64 md:flex-col md:fixed md:inset-y-0">
-        <div className="flex-1 flex flex-col min-h-0 border-r border-secondary-200 bg-white">
+      <div className="hidden md:flex md:w-64 md:flex-col md:fixed md:inset-y-0 z-20">
+        <div className="flex-1 flex flex-col min-h-0 border-r border-gray-200 bg-white shadow-sm">
           <SidebarContent />
         </div>
       </div>
+
+      {/* Create User Modal */}
+      {showCreateUserModal && (
+        <EditUserModal
+          isOpen={showCreateUserModal}
+          onClose={() => setShowCreateUserModal(false)}
+          onSubmit={handleCreateUser}
+          isLoading={createUserMutation.isLoading}
+          user={null}
+        />
+      )}
     </>
   );
 }

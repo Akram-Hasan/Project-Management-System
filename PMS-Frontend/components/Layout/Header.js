@@ -26,18 +26,18 @@ export default function Header({ setSidebarOpen }) {
   ];
 
   return (
-    <div className="relative z-10 flex-shrink-0 flex h-16 bg-white shadow border-b border-secondary-200">
+    <div className="relative z-20 flex-shrink-0 flex h-16 bg-white shadow-sm border-b border-gray-200">
       {/* Mobile menu button */}
       <button
         type="button"
-        className="px-4 border-r border-secondary-200 text-secondary-500 focus:outline-none focus:ring-2 focus:ring-inset focus:ring-primary-500 md:hidden"
+        className="px-4 border-r border-gray-200 text-gray-500 focus:outline-none focus:ring-2 focus:ring-inset focus:ring-blue-500 md:hidden"
         onClick={() => setSidebarOpen(true)}
       >
         <span className="sr-only">Open sidebar</span>
         <Bars3Icon className="h-6 w-6" aria-hidden="true" />
       </button>
 
-      <div className="flex-1 px-4 flex justify-between items-center">
+      <div className="flex-1 px-4 md:px-8 flex justify-between items-center">
         {/* Search */}
         <div className="flex-1 flex">
           <div className="w-full flex md:ml-0">

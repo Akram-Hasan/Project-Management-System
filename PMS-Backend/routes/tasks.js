@@ -271,18 +271,20 @@ router.put(
         actualHours,
         tags,
         position,
+        project,
       } = req.body;
 
-      // Verify assignee is part of the project (if provided)
-      if (
-        assignedTo &&
-        !task.project.isTeamMember(assignedTo) &&
-        task.project.projectManager.toString() !== assignedTo
-      ) {
-        return res.status(400).json({
-          success: false,
-          message: "Assigned user is not part of this project",
-        });
+      // Verify assignee is part of the project (if provided and project exists)
+      if (assignedTo && task.project) {
+        if (
+          !task.project.isTeamMember(assignedTo) &&
+          task.project.projectManager.toString() !== assignedTo
+        ) {
+          return res.status(400).json({
+            success: false,
+            message: "Assigned user is not part of this project",
+          });
+        }
       }
 
       const updateData = {};
@@ -297,6 +299,7 @@ router.put(
       if (actualHours !== undefined) updateData.actualHours = actualHours;
       if (tags) updateData.tags = tags;
       if (position !== undefined) updateData.position = position;
+      if (project !== undefined) updateData.project = project;
 
       const updatedTask = await Task.findByIdAndUpdate(
         req.params.id,
@@ -308,17 +311,19 @@ router.put(
         { path: "createdBy", select: "name email" },
       ]);
 
-      // Update project progress if task status changed
-      if (status) {
-        await task.project.calculateProgress();
-        await task.project.save();
+      // Update project progress if task status changed and project exists
+      if (status && updatedTask.project) {
+        await updatedTask.project.calculateProgress();
+        await updatedTask.project.save();
       }
 
-      // Emit real-time update
-      req.io.to(`project-${task.project._id}`).emit("task-updated", {
-        task: updatedTask,
-        updatedBy: req.user,
-      });
+      // Emit real-time update if project exists
+      if (req.io && updatedTask.project) {
+        req.io.to(`project-${updatedTask.project._id}`).emit("task-updated", {
+          task: updatedTask,
+          updatedBy: req.user,
+        });
+      }
 
       res.json({
         success: true,

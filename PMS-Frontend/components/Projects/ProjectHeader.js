@@ -236,7 +236,7 @@ export default function ProjectHeader({
       </div>
 
       {/* Project Manager and Client Info */}
-      {(project.projectManager || project.clientName) && (
+      {(project.projectManager || project.client?.name) && (
         <div className="px-6 py-4 bg-white border-t border-gray-200">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             {project.projectManager && (
@@ -262,23 +262,23 @@ export default function ProjectHeader({
               </div>
             )}
 
-            {project.clientName && (
+            {project.client?.name && (
               <div>
                 <h3 className="text-sm font-medium text-gray-900 mb-2">
                   Client
                 </h3>
                 <div>
                   <div className="text-sm font-medium text-gray-900">
-                    {project.clientName}
+                    {project.client.name}
                   </div>
-                  {project.clientEmail && (
+                  {project.client.email && (
                     <div className="text-sm text-gray-600">
-                      {project.clientEmail}
+                      {project.client.email}
                     </div>
                   )}
-                  {project.clientPhone && (
+                  {project.client.company && (
                     <div className="text-sm text-gray-600">
-                      {project.clientPhone}
+                      {project.client.company}
                     </div>
                   )}
                 </div>

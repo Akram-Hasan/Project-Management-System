@@ -70,7 +70,10 @@ export default function ProjectTeam({ project, canEdit }) {
 
   // Get available users (not already in team)
   const availableUsers = users.filter(
-    (user) => !teamMembers.some((member) => member._id === user._id)
+    (user) => !teamMembers.some((member) => {
+      const memberUser = member.user || member;
+      return memberUser._id === user._id;
+    })
   );
 
   const handleAddMember = async (userId) => {
@@ -100,12 +103,15 @@ export default function ProjectTeam({ project, canEdit }) {
   };
 
   const canRemoveMember = (member) => {
+    // Extract the actual user object from the member structure
+    const memberUser = member.user || member;
+    
     // Can't remove project manager
-    if (projectManager && projectManager._id === member._id) {
+    if (projectManager && projectManager._id === memberUser._id) {
       return false;
     }
     // Can't remove yourself
-    if (member._id === user?._id) {
+    if (memberUser._id === user?._id) {
       return false;
     }
     return canEdit;
@@ -184,83 +190,90 @@ export default function ProjectTeam({ project, canEdit }) {
 
         {teamMembers.length > 0 ? (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {teamMembers.map((member) => (
-              <div
-                key={member._id}
-                className="border border-gray-200 rounded-lg p-4 hover:shadow-md transition-shadow duration-200"
-              >
-                <div className="flex items-start justify-between">
-                  <div className="flex items-center">
-                    <div className="w-10 h-10 bg-gray-300 rounded-full flex items-center justify-center mr-3">
-                      <span className="text-gray-700 font-medium">
-                        {member.name?.charAt(0).toUpperCase()}
-                      </span>
+            {teamMembers.map((member) => {
+              // Handle both data structures: { user: {...}, role: ... } and direct user object
+              const memberUser = member.user || member;
+              const memberRole = member.role || memberUser.role;
+              const joinedDate = member.joinedAt;
+              
+              return (
+                <div
+                  key={memberUser._id}
+                  className="border border-gray-200 rounded-lg p-4 hover:shadow-md transition-shadow duration-200"
+                >
+                  <div className="flex items-start justify-between">
+                    <div className="flex items-center">
+                      <div className="w-10 h-10 bg-gray-300 rounded-full flex items-center justify-center mr-3">
+                        <span className="text-gray-700 font-medium">
+                          {memberUser.name?.charAt(0).toUpperCase()}
+                        </span>
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <h5 className="font-medium text-gray-900 truncate">
+                          {memberUser.name}
+                        </h5>
+                        <p className="text-sm text-gray-600">{memberRole}</p>
+                        <div className="flex items-center mt-1 text-xs text-gray-500">
+                          <EnvelopeIcon className="w-3 h-3 mr-1" />
+                          <span className="truncate">{memberUser.email}</span>
+                        </div>
+                      </div>
                     </div>
-                    <div className="flex-1 min-w-0">
-                      <h5 className="font-medium text-gray-900 truncate">
-                        {member.name}
-                      </h5>
-                      <p className="text-sm text-gray-600">{member.role}</p>
-                      <div className="flex items-center mt-1 text-xs text-gray-500">
-                        <EnvelopeIcon className="w-3 h-3 mr-1" />
-                        <span className="truncate">{member.email}</span>
+
+                    {canRemoveMember(member) && (
+                      <Menu as="div" className="relative">
+                        <Menu.Button className="flex items-center p-1 rounded-full hover:bg-gray-100">
+                          <EllipsisVerticalIcon className="w-4 h-4 text-gray-400" />
+                        </Menu.Button>
+                        <Transition
+                          as={Fragment}
+                          enter="transition ease-out duration-100"
+                          enterFrom="transform opacity-0 scale-95"
+                          enterTo="transform opacity-100 scale-100"
+                          leave="transition ease-in duration-75"
+                          leaveFrom="transform opacity-100 scale-100"
+                          leaveTo="transform opacity-0 scale-95"
+                        >
+                          <Menu.Items className="absolute right-0 z-10 mt-2 w-48 origin-top-right rounded-md bg-white py-1 shadow-lg ring-1 ring-black ring-opacity-5 focus:outline-none">
+                            <Menu.Item>
+                              {({ active }) => (
+                                <button
+                                  onClick={() => handleRemoveMember(memberUser._id)}
+                                  className={`${
+                                    active ? "bg-gray-100" : ""
+                                  } flex w-full items-center px-4 py-2 text-sm text-red-700`}
+                                >
+                                  <TrashIcon className="w-4 h-4 mr-3" />
+                                  Remove from Team
+                                </button>
+                              )}
+                            </Menu.Item>
+                          </Menu.Items>
+                        </Transition>
+                      </Menu>
+                    )}
+                  </div>
+
+                  {/* Member Stats */}
+                  <div className="mt-4 pt-3 border-t border-gray-100">
+                    <div className="grid grid-cols-2 gap-4 text-xs text-gray-600">
+                      <div>
+                        <span className="font-medium">Tasks:</span>
+                        <span className="ml-1">
+                          {memberUser.assignedTasks?.length || 0}
+                        </span>
+                      </div>
+                      <div>
+                        <span className="font-medium">Completed:</span>
+                        <span className="ml-1">
+                          {memberUser.completedTasks?.length || 0}
+                        </span>
                       </div>
                     </div>
                   </div>
-
-                  {canRemoveMember(member) && (
-                    <Menu as="div" className="relative">
-                      <Menu.Button className="flex items-center p-1 rounded-full hover:bg-gray-100">
-                        <EllipsisVerticalIcon className="w-4 h-4 text-gray-400" />
-                      </Menu.Button>
-                      <Transition
-                        as={Fragment}
-                        enter="transition ease-out duration-100"
-                        enterFrom="transform opacity-0 scale-95"
-                        enterTo="transform opacity-100 scale-100"
-                        leave="transition ease-in duration-75"
-                        leaveFrom="transform opacity-100 scale-100"
-                        leaveTo="transform opacity-0 scale-95"
-                      >
-                        <Menu.Items className="absolute right-0 z-10 mt-2 w-48 origin-top-right rounded-md bg-white py-1 shadow-lg ring-1 ring-black ring-opacity-5 focus:outline-none">
-                          <Menu.Item>
-                            {({ active }) => (
-                              <button
-                                onClick={() => handleRemoveMember(member._id)}
-                                className={`${
-                                  active ? "bg-gray-100" : ""
-                                } flex w-full items-center px-4 py-2 text-sm text-red-700`}
-                              >
-                                <TrashIcon className="w-4 h-4 mr-3" />
-                                Remove from Team
-                              </button>
-                            )}
-                          </Menu.Item>
-                        </Menu.Items>
-                      </Transition>
-                    </Menu>
-                  )}
                 </div>
-
-                {/* Member Stats */}
-                <div className="mt-4 pt-3 border-t border-gray-100">
-                  <div className="grid grid-cols-2 gap-4 text-xs text-gray-600">
-                    <div>
-                      <span className="font-medium">Tasks:</span>
-                      <span className="ml-1">
-                        {member.assignedTasks?.length || 0}
-                      </span>
-                    </div>
-                    <div>
-                      <span className="font-medium">Completed:</span>
-                      <span className="ml-1">
-                        {member.completedTasks?.length || 0}
-                      </span>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         ) : (
           <div className="text-center py-12">

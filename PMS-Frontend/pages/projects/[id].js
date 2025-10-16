@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { useRouter } from "next/router";
 import { useQuery, useMutation, useQueryClient } from "react-query";
 import { useAuth } from "../../contexts/AuthContext";
@@ -72,7 +72,10 @@ export default function ProjectDetailPage() {
   const canEdit =
     hasPermission("edit_project") ||
     (project?.projectManager && project.projectManager._id === user?._id) ||
-    project?.teamMembers?.some((member) => member._id === user?._id);
+    project?.teamMembers?.some((member) => {
+      const memberUser = member.user || member;
+      return memberUser._id === user?._id;
+    });
 
   const canDelete = hasPermission("delete_project");
 

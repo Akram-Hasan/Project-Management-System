@@ -7,6 +7,7 @@ import Layout from "../../components/Layout/Layout";
 import LoadingSpinner from "../../components/UI/LoadingSpinner";
 import TaskCard from "../../components/Projects/TaskCard";
 import CreateTaskModal from "../../components/Projects/CreateTaskModal";
+import EditTaskModal from "../../components/Projects/EditTaskModal";
 import TaskFilters from "../../components/Projects/TaskFilters";
 import AITaskAssistant from "../../components/AI/AITaskAssistant";
 import ViewTaskModal from "../../components/Projects/ViewTaskModal";
@@ -34,6 +35,8 @@ export default function TasksPage() {
     project: "",
   });
   const [showCreateModal, setShowCreateModal] = useState(false);
+  const [showEditModal, setShowEditModal] = useState(false);
+  const [taskToEdit, setTaskToEdit] = useState(null);
   const [showAIAssistant, setShowAIAssistant] = useState(false);
   const [showFilters, setShowFilters] = useState(false);
   const [viewMode, setViewMode] = useState("kanban"); // kanban or list
@@ -129,6 +132,25 @@ export default function TasksPage() {
   const handleViewTask = (task) => {
     setSelectedTask(task);
     setShowViewModal(true);
+  };
+
+  const handleEditTask = (task) => {
+    setTaskToEdit(task);
+    setShowEditModal(true);
+  };
+
+  const handleUpdateTask = async (taskData) => {
+    if (!taskToEdit) return;
+    try {
+      await updateTaskMutation.mutateAsync({
+        taskId: taskToEdit._id,
+        data: taskData,
+      });
+      setShowEditModal(false);
+      setTaskToEdit(null);
+    } catch (error) {
+      console.error("Error updating task:", error);
+    }
   };
 
   const handleSearch = (e) => {
@@ -259,10 +281,10 @@ export default function TasksPage() {
             {/* Filter Toggle */}
             <button
               onClick={() => setShowFilters(!showFilters)}
-              className="flex items-center gap-2 px-4 py-2 border border-gray-300 rounded-lg hover:bg-gray-50"
+              className="flex items-center gap-2 px-4 py-2 border border-gray-300 rounded-lg hover:bg-gray-50 text-gray-700"
             >
               <FunnelIcon className="w-5 h-5" />
-              Filters
+              <span>Filters</span>
             </button>
           </div>
 
@@ -382,7 +404,7 @@ export default function TasksPage() {
                       canEdit={hasPermission("edit_task")}
                       compact={true}
                       onView={() => handleViewTask(task)}
-                      onEdit={() => router.push(`/tasks/${task._id}/edit`)}
+                      onEdit={() => handleEditTask(task)}
                       onDelete={() => {
                         if (
                           window.confirm(
@@ -521,6 +543,18 @@ export default function TasksPage() {
             setShowViewModal(false);
             setSelectedTask(null);
           }}
+        />
+
+        {/* Edit Task Modal */}
+        <EditTaskModal
+          task={taskToEdit}
+          isOpen={showEditModal}
+          onClose={() => {
+            setShowEditModal(false);
+            setTaskToEdit(null);
+          }}
+          onSubmit={handleUpdateTask}
+          isLoading={updateTaskMutation.isLoading}
         />
 
         {/* AI Task Assistant */}

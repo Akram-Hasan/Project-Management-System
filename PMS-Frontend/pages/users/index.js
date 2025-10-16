@@ -231,7 +231,7 @@ export default function UsersPage() {
             </p>
           </div>
 
-          {hasPermission(["admin"]) && (
+          {hasPermission("admin") && (
             <button
               onClick={handleAddUser}
               className="mt-4 sm:mt-0 bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 flex items-center gap-2"
@@ -260,10 +260,10 @@ export default function UsersPage() {
             {/* Filter Toggle */}
             <button
               onClick={() => setShowFilters(!showFilters)}
-              className="flex items-center gap-2 px-4 py-2 border border-gray-300 rounded-lg hover:bg-gray-50"
+              className="flex items-center gap-2 px-4 py-2 border border-gray-300 rounded-lg hover:bg-gray-50 text-gray-700"
             >
               <FunnelIcon className="w-5 h-5" />
-              Filters
+              <span>Filters</span>
             </button>
           </div>
 
@@ -383,7 +383,7 @@ export default function UsersPage() {
                 ? "Try adjusting your search or filters"
                 : "No users have been added yet"}
             </p>
-            {hasPermission(["admin"]) && (
+            {hasPermission("admin") && (
               <button
                 onClick={handleAddUser}
                 className="bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700"
@@ -503,7 +503,7 @@ export default function UsersPage() {
                                   </button>
                                 )}
                               </Menu.Item>
-                              {hasPermission(["admin"]) && (
+                              {hasPermission("admin") && (
                                 <Menu.Item>
                                   {({ active }) => (
                                     <button
@@ -518,7 +518,7 @@ export default function UsersPage() {
                                   )}
                                 </Menu.Item>
                               )}
-                              {hasPermission(["admin"]) &&
+                              {hasPermission("admin") &&
                                 userItem._id !== user._id && (
                                   <Menu.Item>
                                     {({ active }) => (

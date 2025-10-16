@@ -249,27 +249,67 @@ export const AuthProvider = ({ children }) => {
     dispatch({ type: AUTH_ACTIONS.CLEAR_ERROR });
   };
 
+  // Permission mapping for roles
+  const rolePermissions = {
+    admin: [
+      "create_project",
+      "edit_project",
+      "delete_project",
+      "create_task",
+      "edit_task",
+      "delete_task",
+      "create_team",
+      "edit_team",
+      "delete_team",
+      "manage_users",
+      "create_user",
+      "edit_user",
+      "delete_user",
+      "view_analytics",
+    ],
+    user: [
+      "create_project",
+      "edit_project",
+      "create_task",
+      "edit_task",
+      "create_team",
+      "edit_team",
+    ],
+  };
+
   // Check if user has permission
-  const hasPermission = (requiredRoles) => {
+  const hasPermission = (requiredPermission) => {
     if (!state.user) return false;
 
     const userRole = state.user.role;
-    const roles = Array.isArray(requiredRoles)
-      ? requiredRoles
-      : [requiredRoles];
-
-    return roles.includes(userRole);
+    
+    // If requiredPermission is a role name (admin, user), check role directly
+    if (["admin", "user", "project_manager", "team_lead"].includes(requiredPermission)) {
+      return userRole === requiredPermission;
+    }
+    
+    // Otherwise, check if user's role has the required permission
+    const userPermissions = rolePermissions[userRole] || [];
+    return userPermissions.includes(requiredPermission);
   };
 
   // Check if user is admin
-  const isAdmin = () => hasPermission(["admin"]);
+  const isAdmin = () => {
+    if (!state.user) return false;
+    return state.user.role === "admin";
+  };
 
   // Check if user is manager or above
-  const isManager = () => hasPermission(["admin", "project_manager"]);
+  const isManager = () => {
+    if (!state.user) return false;
+    return ["admin", "project_manager"].includes(state.user.role);
+  };
 
   // Check if user is team lead or above
-  const isTeamLead = () =>
-    hasPermission(["admin", "project_manager", "team_lead"]);
+  const isTeamLead = () => {
+    if (!state.user) return false;
+    return ["admin", "project_manager", "team_lead"].includes(state.user.role);
+  };
 
   const value = {
     ...state,

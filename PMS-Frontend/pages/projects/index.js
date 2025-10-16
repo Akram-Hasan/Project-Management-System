@@ -7,6 +7,7 @@ import Layout from "../../components/Layout/Layout";
 import ProjectCard from "../../components/Projects/ProjectCard";
 import ProjectFilters from "../../components/Projects/ProjectFilters";
 import CreateProjectModal from "../../components/Projects/CreateProjectModal";
+import EditProjectModal from "../../components/Projects/EditProjectModal";
 import LoadingSpinner from "../../components/UI/LoadingSpinner";
 import {
   PlusIcon,
@@ -64,6 +65,22 @@ export default function ProjectsPage() {
     },
   });
 
+  // Update project mutation
+  const updateProjectMutation = useMutation(
+    ({ id, data }) => api.updateProject(id, data),
+    {
+      onSuccess: () => {
+        queryClient.invalidateQueries("projects");
+        setShowEditModal(false);
+        setProjectToEdit(null);
+        toast.success("Project updated successfully!");
+      },
+      onError: (error) => {
+        toast.error(error.response?.data?.message || "Failed to update project");
+      },
+    }
+  );
+
   const getProjectStats = () => {
     const activeProjects = projects.filter(p => p.status === "active").length;
     const planningProjects = projects.filter(p => p.status === "planning").length;
@@ -112,9 +129,20 @@ export default function ProjectsPage() {
   };
 
   const handleEditProject = (project) => {
-    // Set project to edit and open modal
     setProjectToEdit(project);
     setShowEditModal(true);
+  };
+
+  const handleUpdateProject = async (projectData) => {
+    if (!projectToEdit) return;
+    try {
+      await updateProjectMutation.mutateAsync({
+        id: projectToEdit._id,
+        data: projectData,
+      });
+    } catch (error) {
+      console.error("Error updating project:", error);
+    }
   };
 
   const handleDeleteProject = async (projectId) => {
@@ -193,10 +221,10 @@ export default function ProjectsPage() {
             {/* Filter Toggle */}
             <button
               onClick={() => setShowFilters(!showFilters)}
-              className="flex items-center gap-2 px-4 py-2 border border-gray-300 rounded-lg hover:bg-gray-50"
+              className="flex items-center gap-2 px-4 py-2 border border-gray-300 rounded-lg hover:bg-gray-50 text-gray-700"
             >
               <FunnelIcon className="w-5 h-5" />
-              Filters
+              <span>Filters</span>
             </button>
           </div>
 
@@ -307,6 +335,17 @@ export default function ProjectsPage() {
             }
           }}
           isLoading={createProjectMutation.isLoading}
+        />
+
+        <EditProjectModal
+          project={projectToEdit}
+          isOpen={showEditModal}
+          onClose={() => {
+            setShowEditModal(false);
+            setProjectToEdit(null);
+          }}
+          onSubmit={handleUpdateProject}
+          isLoading={updateProjectMutation.isLoading}
         />
       </div>
     </Layout>

@@ -32,7 +32,7 @@ export default function ProjectTimeline({ project, canEdit }) {
   // Fetch project tasks for timeline
   const { data: tasksData, isLoading: tasksLoading } = useQuery(
     ["project-tasks", project._id],
-    () => api.getTasks({ projectId: project._id }),
+    () => api.getTasks({ project: project._id }),
     {
       enabled: !!project._id,
       staleTime: 30000,

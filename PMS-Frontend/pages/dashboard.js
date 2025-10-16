@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import Head from "next/head";
 import Link from "next/link";
+import { useRouter } from "next/router";
 import { useQuery, useQueryClient, useMutation } from "react-query";
 import Layout from "../components/Layout/Layout";
 import { useAuth } from "../contexts/AuthContext";
@@ -8,6 +9,7 @@ import CreateProjectModal from "../components/Projects/CreateProjectModal";
 import CreateTaskModal from "../components/Projects/CreateTaskModal";
 import { api } from "../utils/api";
 import toast from "react-hot-toast";
+import LoadingSpinner from "../components/UI/LoadingSpinner";
 import {
   FolderIcon,
   CheckIcon,
@@ -43,91 +45,47 @@ const StatsCard = ({ title, value, icon: Icon, color, change, href }) => (
   </div>
 );
 
-// Activity Item Component
-const ActivityItem = ({ activity }) => (
-  <li className="flex items-center space-x-4">
-    <div className={`p-2 rounded-lg ${activity.iconBackground || 'bg-blue-500'}`}>
-      {activity.icon && <activity.icon className="h-5 w-5 text-white" />}
-    </div>
-    <div className="flex-1 min-w-0">
-      <p className="text-sm text-gray-900">
-        {activity.content}
-        {activity.target && <span className="font-medium"> {activity.target}</span>}
-      </p>
-      <p className="text-xs text-gray-500">{activity.date}</p>
-    </div>
-  </li>
-);
-
-// Recent Activity Component
-const RecentActivity = ({ activities = [] }) => (
-  <div className="bg-white rounded-xl shadow-sm border border-gray-100">
-    <div className="px-6 py-4 border-b border-gray-100">
-      <div className="flex items-center justify-between">
-        <h3 className="text-lg font-semibold text-gray-900">Recent Activity</h3>
-        <Link href="/activities" className="text-sm text-blue-600 hover:text-blue-700">
-          View all
-        </Link>
-      </div>
-    </div>
-    <div className="p-6">
-      {activities.length === 0 ? (
-        <p className="text-gray-500 text-center py-4">No recent activity</p>
-      ) : (
-        <ul className="space-y-6">
-          {activities.map((activity) => (
-            <ActivityItem key={activity.id} activity={activity} />
-          ))}
-        </ul>
-      )}
-    </div>
-  </div>
-);
-
 // Task Item Component
-const TaskItem = ({ task }) => (
-  <li className="flex items-start space-x-4">
-    <div className={`w-2 h-2 mt-2 rounded-full ${
-      task.priority === 'high' ? 'bg-red-500' :
-      task.priority === 'medium' ? 'bg-yellow-500' : 'bg-green-500'
-    }`} />
-    <div className="flex-1 min-w-0">
-      <p className="text-sm font-medium text-gray-900">{task.title}</p>
-      <p className="text-xs text-gray-500">Due {task.dueDate}</p>
-    </div>
-  </li>
-);
-
-// Upcoming Tasks Component
-const UpcomingTasks = ({ tasks = [] }) => (
-  <div className="bg-white rounded-xl shadow-sm border border-gray-100">
-    <div className="px-6 py-4 border-b border-gray-100">
-      <div className="flex items-center justify-between">
-        <h3 className="text-lg font-semibold text-gray-900">Upcoming Tasks</h3>
-        <Link href="/tasks" className="text-sm text-blue-600 hover:text-blue-700">
-          View all
-        </Link>
+const TaskItem = ({ task }) => {
+  const router = useRouter();
+  
+  return (
+    <li 
+      className="flex items-start space-x-4 cursor-pointer hover:bg-gray-50 p-3 rounded-lg transition-colors"
+      onClick={() => router.push('/tasks')}
+    >
+      <div className={`w-2 h-2 mt-2 rounded-full ${
+        task.priority === 'high' ? 'bg-red-500' :
+        task.priority === 'medium' ? 'bg-yellow-500' : 'bg-green-500'
+      }`} />
+      <div className="flex-1 min-w-0">
+        <p className="text-sm font-medium text-gray-900">{task.title}</p>
+        <p className="text-xs text-gray-500">Due {task.dueDate}</p>
       </div>
-    </div>
-    <div className="p-6">
-      {tasks.length === 0 ? (
-        <p className="text-gray-500 text-center py-4">No upcoming tasks</p>
-      ) : (
-        <ul className="space-y-4">
-          {tasks.map((task) => (
-            <TaskItem key={task._id || task.id} task={task} />
-          ))}
-        </ul>
-      )}
-    </div>
-  </div>
-);
+    </li>
+  );
+};
 
 export default function Dashboard() {
   const { user } = useAuth();
+  const router = useRouter();
   const queryClient = useQueryClient();
   const [showCreateProjectModal, setShowCreateProjectModal] = useState(false);
   const [showCreateTaskModal, setShowCreateTaskModal] = useState(false);
+
+  // Fetch dashboard stats and upcoming tasks
+  const { 
+    data: dashboardData, 
+    isLoading, 
+    error 
+  } = useQuery(
+    'dashboardStats',
+    () => api.getDashboardStats(),
+    {
+      staleTime: 30000, // Cache for 30 seconds
+      refetchOnWindowFocus: true,
+    }
+  );
 
   // Get greeting based on time of day
   const getGreeting = () => {
@@ -137,47 +95,41 @@ export default function Dashboard() {
     return "Good evening";
   };
 
-  // Mock data - replace with actual API calls
-  const stats = {
-    totalProjects: 12,
-    activeTasks: 5,
-    teamMembers: 8,
-    completionRate: 75
+  const stats = dashboardData?.data?.stats || {
+    totalProjects: 0,
+    totalTasks: 0,
+    totalUsers: 0
   };
 
-  const activities = [
-    {
-      id: 1,
-      content: "Created new task",
-      target: "Update user interface",
-      date: "2h ago",
-      icon: CheckIcon,
-      iconBackground: "bg-green-500"
-    },
-    {
-      id: 2,
-      content: "Updated project",
-      target: "Mobile App Redesign",
-      date: "4h ago",
-      icon: FolderIcon,
-      iconBackground: "bg-blue-500"
-    }
-  ];
+  const upcomingTasks = dashboardData?.data?.upcomingTasks || [];
 
-  const tasks = [
-    {
-      id: 1,
-      title: "Update dashboard layout",
-      dueDate: "Tomorrow",
-      priority: "high"
-    },
-    {
-      id: 2,
-      title: "Review pull requests",
-      dueDate: "Today",
-      priority: "medium"
-    }
-  ];
+  if (isLoading) {
+    return (
+      <Layout>
+        <Head>
+          <title>Dashboard | Project Management System</title>
+        </Head>
+        <div className="flex items-center justify-center min-h-screen">
+          <LoadingSpinner />
+        </div>
+      </Layout>
+    );
+  }
+
+  if (error) {
+    return (
+      <Layout>
+        <Head>
+          <title>Dashboard | Project Management System</title>
+        </Head>
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+          <div className="bg-red-50 border border-red-200 rounded-lg p-4">
+            <p className="text-red-800">Failed to load dashboard data. Please try again.</p>
+          </div>
+        </div>
+      </Layout>
+    );
+  }
 
   return (
     <Layout>
@@ -198,7 +150,7 @@ export default function Dashboard() {
           </div>
 
           {/* Stats Grid */}
-          <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
             <StatsCard
               title="Total Projects"
               value={stats.totalProjects}
@@ -207,32 +159,42 @@ export default function Dashboard() {
               href="/projects"
             />
             <StatsCard
-              title="Active Tasks"
-              value={stats.activeTasks}
+              title="Total Tasks"
+              value={stats.totalTasks}
               icon={CheckIcon}
               color="bg-green-500"
               href="/tasks"
             />
             <StatsCard
-              title="Team Members"
-              value={stats.teamMembers}
+              title="Users"
+              value={stats.totalUsers}
               icon={UsersIcon}
               color="bg-purple-500"
-              href="/team"
-            />
-            <StatsCard
-              title="Completion Rate"
-              value={`${stats.completionRate}%`}
-              icon={ChartBarIcon}
-              color="bg-indigo-500"
-              change={5}
+              href="/users"
             />
           </div>
 
-          {/* Two Column Layout */}
-          <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-            <RecentActivity activities={activities} />
-            <UpcomingTasks tasks={tasks} />
+          {/* Upcoming Tasks - Full Width */}
+          <div className="bg-white rounded-xl shadow-sm border border-gray-100">
+            <div className="px-6 py-4 border-b border-gray-100">
+              <div className="flex items-center justify-between">
+                <h3 className="text-lg font-semibold text-gray-900">Upcoming Tasks</h3>
+                <Link href="/tasks" className="text-sm text-blue-600 hover:text-blue-700">
+                  View all →
+                </Link>
+              </div>
+            </div>
+            <div className="p-6">
+              {upcomingTasks.length === 0 ? (
+                <p className="text-gray-500 text-center py-4">No upcoming tasks</p>
+              ) : (
+                <ul className="space-y-2">
+                  {upcomingTasks.map((task) => (
+                    <TaskItem key={task._id} task={task} />
+                  ))}
+                </ul>
+              )}
+            </div>
           </div>
 
           {/* Quick Actions */}

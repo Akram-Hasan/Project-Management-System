@@ -28,8 +28,8 @@ const validateUserRegistration = [
 
   body("email")
     .isEmail()
-    .normalizeEmail()
-    .withMessage("Please provide a valid email"),
+    .withMessage("Please provide a valid email")
+    .customSanitizer((value) => value.toLowerCase().trim()),
 
   body("password")
     .isLength({ min: 6 })
@@ -62,8 +62,8 @@ const validateUserRegistration = [
 const validateUserLogin = [
   body("email")
     .isEmail()
-    .normalizeEmail()
-    .withMessage("Please provide a valid email"),
+    .withMessage("Please provide a valid email")
+    .customSanitizer((value) => value.toLowerCase().trim()),
 
   body("password").notEmpty().withMessage("Password is required"),
 

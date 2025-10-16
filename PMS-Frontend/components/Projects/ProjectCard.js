@@ -46,6 +46,12 @@ export default function ProjectCard({ project, onEdit, onView, onDelete }) {
   };
 
   const calculateProgress = () => {
+    // Use backend-calculated progress if available
+    if (typeof project.progress === 'number') {
+      return project.progress;
+    }
+    
+    // Fallback: Calculate from tasks if available
     if (!project.tasks || project.tasks.length === 0) return 0;
     const totalTasks = project.tasks.length;
     const completedTasks = project.tasks.filter(

@@ -1,5 +1,3 @@
-import { useQuery } from "react-query";
-import { api } from "../../utils/api";
 import {
   ChartBarIcon,
   ClockIcon,
@@ -10,16 +8,6 @@ import {
 } from "@heroicons/react/24/outline";
 
 export default function ProjectOverview({ project, canEdit }) {
-  // Fetch project statistics
-  const { data: statsData } = useQuery(
-    ["project-stats", project._id],
-    () => api.getProjectStats(project._id),
-    {
-      staleTime: 5 * 60 * 1000, // 5 minutes
-    }
-  );
-
-  const stats = statsData?.data || {};
 
   const calculateProgress = () => {
     if (!project.tasks || project.tasks.length === 0) return 0;
@@ -265,26 +253,32 @@ export default function ProjectOverview({ project, canEdit }) {
 
           {project.teamMembers && project.teamMembers.length > 0 ? (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-              {project.teamMembers.slice(0, 6).map((member) => (
-                <div
-                  key={member._id}
-                  className="flex items-center p-3 bg-gray-50 rounded-lg"
-                >
-                  <div className="w-8 h-8 bg-gray-300 rounded-full flex items-center justify-center mr-3">
-                    <span className="text-sm font-medium text-gray-700">
-                      {member.name?.charAt(0).toUpperCase()}
-                    </span>
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <div className="text-sm font-medium text-gray-900 truncate">
-                      {member.name}
+              {project.teamMembers.slice(0, 6).map((member) => {
+                // Handle both data structures: { user: {...}, role: ... } and direct user object
+                const userObj = member.user || member;
+                const memberRole = member.role || userObj.role;
+                
+                return (
+                  <div
+                    key={userObj._id}
+                    className="flex items-center p-3 bg-gray-50 rounded-lg"
+                  >
+                    <div className="w-8 h-8 bg-gray-300 rounded-full flex items-center justify-center mr-3">
+                      <span className="text-sm font-medium text-gray-700">
+                        {userObj.name?.charAt(0).toUpperCase()}
+                      </span>
                     </div>
-                    <div className="text-sm text-gray-600 truncate">
-                      {member.role}
+                    <div className="flex-1 min-w-0">
+                      <div className="text-sm font-medium text-gray-900 truncate">
+                        {userObj.name}
+                      </div>
+                      <div className="text-sm text-gray-600 truncate">
+                        {memberRole}
+                      </div>
                     </div>
                   </div>
-                </div>
-              ))}
+                );
+              })}
               {project.teamMembers.length > 6 && (
                 <div className="flex items-center justify-center p-3 bg-gray-50 rounded-lg">
                   <span className="text-sm text-gray-600">

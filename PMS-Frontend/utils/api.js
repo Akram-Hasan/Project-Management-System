@@ -101,7 +101,6 @@ export const projectsAPI = {
   createProject: (data) => api.post("/projects", data).then(res => res.data),
   updateProject: (id, data) => api.put(`/projects/${id}`, data).then(res => res.data),
   deleteProject: (id) => api.delete(`/projects/${id}`).then(res => res.data),
-  getProjectStats: (id) => api.get(`/projects/${id}/stats`).then(res => res.data),
   addProjectMember: (projectId, userId) =>
     api.post(`/projects/${projectId}/members`, { userId }).then(res => res.data),
   removeProjectMember: (projectId, userId) =>
@@ -130,6 +129,10 @@ export const teamsAPI = {
   removeMember: (teamId, userId) =>
     api.delete(`/teams/${teamId}/members/${userId}`).then(res => res.data),
   getTeamStats: () => api.get("/teams/stats/overview").then(res => res.data),
+};
+
+export const dashboardAPI = {
+  getDashboardStats: () => api.get("/dashboard/stats").then(res => res.data),
 };
 
 // Utility functions
@@ -194,7 +197,6 @@ const mainAPI = {
   createProject: projectsAPI.createProject,
   updateProject: projectsAPI.updateProject,
   deleteProject: projectsAPI.deleteProject,
-  getProjectStats: projectsAPI.getProjectStats,
   addProjectMember: projectsAPI.addProjectMember,
   removeProjectMember: projectsAPI.removeProjectMember,
 
@@ -217,6 +219,9 @@ const mainAPI = {
   addMember: teamsAPI.addMember,
   removeMember: teamsAPI.removeMember,
   getTeamStats: teamsAPI.getTeamStats,
+
+  // Dashboard
+  getDashboardStats: dashboardAPI.getDashboardStats,
 };
 
 export { mainAPI as api };

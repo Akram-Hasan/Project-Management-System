@@ -107,7 +107,19 @@ userSchema.pre("save", async function (next) {
 
 // Compare password method
 userSchema.methods.comparePassword = async function (candidatePassword) {
-  return await bcrypt.compare(candidatePassword, this.password);
+  try {
+    console.log("\ud83d� comparePassword called for:", this.email);
+    console.log("   Candidate password length:", candidatePassword?.length);
+    console.log("   Stored hash starts with:", this.password?.substring(0, 10));
+    
+    const result = await bcrypt.compare(candidatePassword, this.password);
+    console.log("   Comparison result:", result ? "\u2705 MATCH" : "\u274c NO MATCH");
+    
+    return result;
+  } catch (error) {
+    console.error("   \u274c Error in comparePassword:", error.message);
+    return false;
+  }
 };
 
 // Get user's full name

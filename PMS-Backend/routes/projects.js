@@ -46,16 +46,14 @@ router.get("/", optionalAuth, async (req, res) => {
     const limit = parseInt(req.query.limit) || 10;
     const skip = (page - 1) * limit;
 
+    console.log("📊 GET /api/projects - User:", req.user?.email, "Role:", req.user?.role);
+
     // Build filter object
     const filter = {};
 
-    // If user is authenticated and not admin/PM, filter their projects
-    if (req.user && !["admin", "project_manager"].includes(req.user.role)) {
-      filter.$or = [
-        { projectManager: req.user._id },
-        { "teamMembers.user": req.user._id },
-      ];
-    }
+    // Note: Removed filtering by user assignment
+    // All authenticated users can see all projects now
+    // Only filter by search/status/priority parameters
 
     if (req.query.status) filter.status = req.query.status;
     if (req.query.priority) filter.priority = req.query.priority;
@@ -70,6 +68,8 @@ router.get("/", optionalAuth, async (req, res) => {
       });
     }
 
+    console.log("🔍 Query filter:", JSON.stringify(filter));
+
     const projects = await Project.find(filter)
       .populate("projectManager", "name email role")
       .populate("teamMembers.user", "name email role avatar")
@@ -78,6 +78,8 @@ router.get("/", optionalAuth, async (req, res) => {
       .limit(limit);
 
     const total = await Project.countDocuments(filter);
+
+    console.log(`✅ Found ${projects.length} projects (total: ${total})`);
 
     // Calculate progress for each project
     for (let project of projects) {
@@ -133,7 +135,10 @@ router.post("/", optionalAuth, async (req, res) => {
 
     // Verify team members exist if provided
     if (teamMembers && teamMembers.length > 0) {
-      const userIds = teamMembers.map((member) => member.user);
+      // Handle both formats: array of IDs or array of objects with user property
+      const userIds = teamMembers.map((member) => 
+        typeof member === 'string' ? member : member.user
+      );
       const users = await User.find({ _id: { $in: userIds } });
 
       if (users.length !== userIds.length) {
@@ -141,6 +146,15 @@ router.post("/", optionalAuth, async (req, res) => {
           success: false,
           message: "One or more team members not found",
         });
+      }
+
+      // Transform simple array of IDs to proper format if needed
+      if (typeof teamMembers[0] === 'string') {
+        req.body.teamMembers = teamMembers.map((userId) => ({
+          user: userId,
+          role: 'developer',
+          joinedAt: new Date()
+        }));
       }
     }
 
@@ -153,7 +167,7 @@ router.post("/", optionalAuth, async (req, res) => {
       budget,
       client,
       projectManager: projectManager || (req.user ? req.user._id : null),
-      teamMembers: teamMembers || [],
+      teamMembers: req.body.teamMembers || [], // Use transformed data
       tags: tags || [],
     });
 
@@ -167,8 +181,8 @@ router.post("/", optionalAuth, async (req, res) => {
     }
 
     // Update team members' projects array
-    if (teamMembers && teamMembers.length > 0) {
-      const userIds = teamMembers.map((member) => member.user);
+    if (req.body.teamMembers && req.body.teamMembers.length > 0) {
+      const userIds = req.body.teamMembers.map((member) => member.user);
       await User.updateMany(
         { _id: { $in: userIds } },
         { $addToSet: { projects: project._id } }
@@ -305,7 +319,10 @@ router.put(
 
       // Verify team members exist if provided
       if (teamMembers && teamMembers.length > 0) {
-        const userIds = teamMembers.map((member) => member.user);
+        // Handle both formats: array of IDs or array of objects with user property
+        const userIds = teamMembers.map((member) => 
+          typeof member === 'string' ? member : member.user
+        );
         const users = await User.find({ _id: { $in: userIds } });
 
         if (users.length !== userIds.length) {
@@ -313,6 +330,15 @@ router.put(
             success: false,
             message: "One or more team members not found",
           });
+        }
+
+        // Transform simple array of IDs to proper format if needed
+        if (typeof teamMembers[0] === 'string') {
+          req.body.teamMembers = teamMembers.map((userId) => ({
+            user: userId,
+            role: 'developer',
+            joinedAt: new Date()
+          }));
         }
       }
 
@@ -325,7 +351,7 @@ router.put(
       if (endDate) updateData.endDate = endDate;
       if (budget !== undefined) updateData.budget = budget;
       if (client) updateData.client = client;
-      if (teamMembers) updateData.teamMembers = teamMembers;
+      if (teamMembers) updateData.teamMembers = req.body.teamMembers; // Use transformed data
       if (tags) updateData.tags = tags;
 
       const updatedProject = await Project.findByIdAndUpdate(

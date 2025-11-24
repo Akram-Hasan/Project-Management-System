@@ -18,6 +18,7 @@ import {
 import { Menu, Transition } from "@headlessui/react";
 import { Fragment } from "react";
 import toast from "react-hot-toast";
+import FilterSelect from "../UI/FilterSelect";
 
 export default function ProjectFiles({ project, canEdit }) {
   const { user } = useAuth();
@@ -249,17 +250,12 @@ export default function ProjectFiles({ project, canEdit }) {
 
           {/* Category Filter */}
           <div className="sm:w-48">
-            <select
+            <FilterSelect
               value={selectedCategory}
               onChange={(e) => setSelectedCategory(e.target.value)}
-              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-            >
-              {categories.map((category) => (
-                <option key={category.value} value={category.value}>
-                  {category.label} ({category.count})
-                </option>
-              ))}
-            </select>
+              options={categories}
+              placeholder="All Categories"
+            />
           </div>
         </div>
       </div>

@@ -1,5 +1,6 @@
+"use client";
 import { createContext, useContext, useReducer, useEffect } from "react";
-import { useRouter } from "next/router";
+import { useRouter } from "next/navigation";
 import Cookies from "js-cookie";
 import { authAPI } from "../utils/api";
 import toast from "react-hot-toast";
@@ -113,9 +114,16 @@ export const AuthProvider = ({ children }) => {
       const token = Cookies.get("token");
       const userData = Cookies.get("user");
 
+      console.log("🔐 AuthContext Debug:", {
+        hasToken: !!token,
+        hasUserData: !!userData,
+        tokenLength: token?.length
+      });
+
       if (token && userData) {
         try {
           const user = JSON.parse(userData);
+          console.log("✅ User loaded from cookies:", user.name);
           dispatch({ type: AUTH_ACTIONS.LOAD_USER, payload: user });
         } catch (error) {
           console.error("Error parsing user data:", error);
@@ -124,6 +132,7 @@ export const AuthProvider = ({ children }) => {
           dispatch({ type: AUTH_ACTIONS.SET_LOADING, payload: false });
         }
       } else {
+        console.log("❌ No token or user data found in cookies");
         dispatch({ type: AUTH_ACTIONS.SET_LOADING, payload: false });
       }
     };
@@ -267,6 +276,23 @@ export const AuthProvider = ({ children }) => {
       "delete_user",
       "view_analytics",
     ],
+    superAdmin: [
+      "create_project",
+      "edit_project",
+      "delete_project",
+      "create_task",
+      "edit_task",
+      "delete_task",
+      "create_team",
+      "edit_team",
+      "delete_team",
+      "manage_users",
+      "create_user",
+      "edit_user",
+      "delete_user",
+      "view_analytics",
+      "promote_to_admin", // Only superAdmin can do this
+    ],
     user: [
       "create_project",
       "edit_project",
@@ -283,8 +309,13 @@ export const AuthProvider = ({ children }) => {
 
     const userRole = state.user.role;
     
-    // If requiredPermission is a role name (admin, user), check role directly
-    if (["admin", "user", "project_manager", "team_lead"].includes(requiredPermission)) {
+    // Special handling for admin permission check - superAdmin should also pass
+    if (requiredPermission === "admin") {
+      return userRole === "admin" || userRole === "superAdmin";
+    }
+    
+    // If requiredPermission is a role name (superAdmin, user, project_manager, team_lead), check role directly
+    if (["superAdmin", "user", "project_manager", "team_lead"].includes(requiredPermission)) {
       return userRole === requiredPermission;
     }
     
@@ -293,22 +324,22 @@ export const AuthProvider = ({ children }) => {
     return userPermissions.includes(requiredPermission);
   };
 
-  // Check if user is admin
+  // Check if user is admin or superAdmin
   const isAdmin = () => {
     if (!state.user) return false;
-    return state.user.role === "admin";
+    return state.user.role === "admin" || state.user.role === "superAdmin";
   };
 
   // Check if user is manager or above
   const isManager = () => {
     if (!state.user) return false;
-    return ["admin", "project_manager"].includes(state.user.role);
+    return ["admin", "superAdmin", "project_manager"].includes(state.user.role);
   };
 
   // Check if user is team lead or above
   const isTeamLead = () => {
     if (!state.user) return false;
-    return ["admin", "project_manager", "team_lead"].includes(state.user.role);
+    return ["admin", "superAdmin", "project_manager", "team_lead"].includes(state.user.role);
   };
 
   const value = {

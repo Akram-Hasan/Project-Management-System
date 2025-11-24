@@ -20,7 +20,7 @@ const taskSchema = new mongoose.Schema(
     },
     priority: {
       type: String,
-      enum: ["low", "medium", "high", "critical"],
+      enum: ["low", "medium", "high"],
       default: "medium",
     },
     project: {
@@ -186,16 +186,9 @@ taskSchema.methods.toggleSubtask = function (subtaskId) {
 
 // Method to check if user can edit task
 taskSchema.methods.canEdit = function (userId, userRole) {
-  // Admin and project managers can edit any task
-  if (userRole === "admin" || userRole === "project_manager") {
-    return true;
-  }
-
-  // Task creator and assignee can edit
-  return (
-    this.createdBy.toString() === userId.toString() ||
-    (this.assignedTo && this.assignedTo.toString() === userId.toString())
-  );
+  // All authenticated users can edit any task
+  // If userId is provided, user is authenticated
+  return true;
 };
 
 module.exports = mongoose.model("Task", taskSchema);

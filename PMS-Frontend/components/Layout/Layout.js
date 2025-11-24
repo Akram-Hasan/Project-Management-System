@@ -1,8 +1,9 @@
+"use client";
 import { useState } from "react";
 import { useAuth } from "../../contexts/AuthContext";
 import Sidebar from "./Sidebar";
 import Header from "./Header";
-import { useRouter } from "next/router";
+import { useRouter } from "next/navigation";
 import { useEffect } from "react";
 
 export default function Layout({ children }) {
@@ -39,11 +40,11 @@ export default function Layout({ children }) {
       {/* Sidebar */}
       <Sidebar sidebarOpen={sidebarOpen} setSidebarOpen={setSidebarOpen} />
 
-      {/* Main content */}
-      <div className="flex flex-col flex-1 md:pl-64">
-        {/* Header */}
-        <Header setSidebarOpen={setSidebarOpen} />
+      {/* Header - Fixed at top */}
+      <Header setSidebarOpen={setSidebarOpen} />
 
+      {/* Main content */}
+      <div className="flex flex-col flex-1 md:pl-64 pt-20">
         {/* Page content */}
         <main className="flex-1 relative overflow-y-auto focus:outline-none">
           <div className="py-6 lg:py-8">

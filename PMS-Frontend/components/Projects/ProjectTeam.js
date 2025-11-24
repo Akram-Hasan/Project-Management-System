@@ -4,6 +4,7 @@ import { useAuth } from "../../contexts/AuthContext";
 import { api } from "../../utils/api";
 import AddTeamMemberModal from "./AddTeamMemberModal";
 import LoadingSpinner from "../UI/LoadingSpinner";
+import ConfirmationDialog from "../UI/ConfirmationDialog";
 import {
   PlusIcon,
   UserGroupIcon,
@@ -23,6 +24,8 @@ export default function ProjectTeam({ project, canEdit }) {
 
   const [showAddMemberModal, setShowAddMemberModal] = useState(false);
   const [selectedMember, setSelectedMember] = useState(null);
+  const [showDeleteDialog, setShowDeleteDialog] = useState(false);
+  const [memberToDelete, setMemberToDelete] = useState(null);
 
   // Fetch all users for adding to team
   const { data: usersData } = useQuery("users", () => api.getUsers(), {
@@ -36,6 +39,8 @@ export default function ProjectTeam({ project, canEdit }) {
       onSuccess: () => {
         queryClient.invalidateQueries(["project", project._id]);
         queryClient.invalidateQueries("projects");
+        queryClient.invalidateQueries(["project-history", project._id]);
+        queryClient.invalidateQueries(["project-history-stats", project._id]);
         setShowAddMemberModal(false);
         toast.success("Team member added successfully!");
       },
@@ -54,6 +59,10 @@ export default function ProjectTeam({ project, canEdit }) {
       onSuccess: () => {
         queryClient.invalidateQueries(["project", project._id]);
         queryClient.invalidateQueries("projects");
+        queryClient.invalidateQueries(["project-history", project._id]);
+        queryClient.invalidateQueries(["project-history-stats", project._id]);
+        setShowDeleteDialog(false);
+        setMemberToDelete(null);
         toast.success("Team member removed successfully!");
       },
       onError: (error) => {
@@ -87,19 +96,27 @@ export default function ProjectTeam({ project, canEdit }) {
     }
   };
 
-  const handleRemoveMember = async (userId) => {
-    if (!window.confirm("Are you sure you want to remove this team member?")) {
-      return;
-    }
+  const handleRemoveMember = (userId) => {
+    setMemberToDelete(userId);
+    setShowDeleteDialog(true);
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!memberToDelete) return;
 
     try {
       await removeMemberMutation.mutateAsync({
         projectId: project._id,
-        userId,
+        userId: memberToDelete,
       });
     } catch (error) {
       console.error("Error removing team member:", error);
     }
+  };
+
+  const handleCancelDelete = () => {
+    setShowDeleteDialog(false);
+    setMemberToDelete(null);
   };
 
   const canRemoveMember = (member) => {
@@ -212,7 +229,9 @@ export default function ProjectTeam({ project, canEdit }) {
                         <h5 className="font-medium text-gray-900 truncate">
                           {memberUser.name}
                         </h5>
-                        <p className="text-sm text-gray-600">{memberRole}</p>
+                        <p className="text-sm text-gray-600 capitalize">
+                          {memberUser.role} • {memberUser.department}
+                        </p>
                         <div className="flex items-center mt-1 text-xs text-gray-500">
                           <EnvelopeIcon className="w-3 h-3 mr-1" />
                           <span className="truncate">{memberUser.email}</span>
@@ -255,7 +274,7 @@ export default function ProjectTeam({ project, canEdit }) {
                   </div>
 
                   {/* Member Stats */}
-                  <div className="mt-4 pt-3 border-t border-gray-100">
+                  {/* <div className="mt-4 pt-3 border-t border-gray-100">
                     <div className="grid grid-cols-2 gap-4 text-xs text-gray-600">
                       <div>
                         <span className="font-medium">Tasks:</span>
@@ -270,7 +289,7 @@ export default function ProjectTeam({ project, canEdit }) {
                         </span>
                       </div>
                     </div>
-                  </div>
+                  </div> */}
                 </div>
               );
             })}
@@ -311,15 +330,21 @@ export default function ProjectTeam({ project, canEdit }) {
             </div>
             <div className="text-center">
               <div className="text-2xl font-bold text-green-600">
-                {teamMembers.filter((m) => m.role === "developer").length}
+                {teamMembers.filter((m) => {
+                  const memberUser = m.user || m;
+                  return memberUser.role === "admin";
+                }).length}
               </div>
-              <div className="text-sm text-gray-600">Developers</div>
+              <div className="text-sm text-gray-600">Admins</div>
             </div>
             <div className="text-center">
               <div className="text-2xl font-bold text-purple-600">
-                {teamMembers.filter((m) => m.role === "designer").length}
+                {teamMembers.filter((m) => {
+                  const memberUser = m.user || m;
+                  return memberUser.role === "user";
+                }).length}
               </div>
-              <div className="text-sm text-gray-600">Designers</div>
+              <div className="text-sm text-gray-600">Users</div>
             </div>
           </div>
         </div>
@@ -336,6 +361,19 @@ export default function ProjectTeam({ project, canEdit }) {
           isLoading={addMemberMutation.isLoading}
         />
       )}
+
+      {/* Confirmation Dialog */}
+      <ConfirmationDialog
+        isOpen={showDeleteDialog}
+        onClose={handleCancelDelete}
+        onConfirm={handleConfirmDelete}
+        title="Remove Team Member"
+        message="Are you sure you want to remove this team member?"
+        confirmText="Remove"
+        cancelText="Cancel"
+        type="danger"
+        isLoading={removeMemberMutation.isLoading}
+      />
     </div>
   );
 }

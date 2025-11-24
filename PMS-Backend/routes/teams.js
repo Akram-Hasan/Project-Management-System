@@ -27,7 +27,7 @@ router.get("/", authenticateToken, validatePagination, async (req, res) => {
     const filter = {};
 
     // Non-admin users can only see teams they're part of
-    if (!["admin", "project_manager"].includes(req.user.role)) {
+    if (!["admin", "superAdmin", "project_manager"].includes(req.user.role)) {
       filter.$or = [
         { teamLead: req.user._id },
         { "members.user": req.user._id },
@@ -182,7 +182,7 @@ router.get(
 
       // Check if user has access to this team
       const hasAccess =
-        ["admin", "project_manager"].includes(req.user.role) ||
+        ["admin", "superAdmin", "project_manager"].includes(req.user.role) ||
         team.teamLead._id.toString() === req.user._id.toString() ||
         team.isMember(req.user._id);
 
@@ -227,7 +227,7 @@ router.put(
 
       // Check permissions
       const canEdit =
-        ["admin", "project_manager"].includes(req.user.role) ||
+        ["admin", "superAdmin", "project_manager"].includes(req.user.role) ||
         team.teamLead.toString() === req.user._id.toString();
 
       if (!canEdit) {
@@ -379,7 +379,7 @@ router.post(
 
       // Check permissions
       const canEdit =
-        ["admin", "project_manager"].includes(req.user.role) ||
+        ["admin", "superAdmin", "project_manager"].includes(req.user.role) ||
         team.teamLead.toString() === req.user._id.toString();
 
       if (!canEdit) {
@@ -444,7 +444,7 @@ router.delete(
 
       // Check permissions
       const canEdit =
-        ["admin", "project_manager"].includes(req.user.role) ||
+        ["admin", "superAdmin", "project_manager"].includes(req.user.role) ||
         team.teamLead.toString() === req.user._id.toString();
 
       if (!canEdit) {

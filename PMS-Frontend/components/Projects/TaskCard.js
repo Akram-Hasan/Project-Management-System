@@ -5,14 +5,10 @@ import {
   UserIcon,
   ClockIcon,
   FlagIcon,
-  EllipsisVerticalIcon,
   PencilIcon,
   TrashIcon,
   ChatBubbleLeftIcon,
-  EyeIcon,
 } from "@heroicons/react/24/outline";
-import { Menu, Transition } from "@headlessui/react";
-import { Fragment } from "react";
 
 const priorityColors = {
   low: "bg-blue-100 text-blue-800",
@@ -36,6 +32,8 @@ export default function TaskCard({
   onEdit,
   onDelete,
   onView,
+  draggable = false,
+  onDragStart,
 }) {
   const { user } = useAuth();
   const [isDeleting, setIsDeleting] = useState(false);
@@ -65,103 +63,82 @@ export default function TaskCard({
 
   const canDeleteTask = canEdit;
 
+  const handleCardClick = (e) => {
+    // Don't navigate if clicking on buttons
+    if (e.target.closest('button')) {
+      return;
+    }
+    onView();
+  };
+
   return (
     <div
-      className={`bg-white rounded-lg border border-gray-200 hover:shadow-md transition-shadow duration-200 ${
+      className={`group bg-white rounded-xl border border-gray-200 hover:shadow-xl hover:shadow-blue-500/10 transition-all duration-300 cursor-pointer hover:-translate-y-1 ${
         compact ? "p-4" : "p-6"
       }`}
+      draggable={draggable}
+      onDragStart={(e) => {
+        if (draggable && onDragStart) onDragStart(e, task);
+      }}
+      onClick={handleCardClick}
     >
       {/* Header */}
-      <div className="flex items-start justify-between mb-3">
+      <div className="flex items-start justify-between mb-4">
         <div className="flex-1 min-w-0">
           <h4
-            className={`font-medium text-gray-900 truncate ${
+            className={`font-semibold text-gray-900 truncate group-hover:text-blue-600 transition-colors ${
               compact ? "text-sm" : "text-base"
             }`}
           >
             {task.title}
           </h4>
           {!compact && task.description && (
-            <p className="text-sm text-gray-600 mt-1 line-clamp-2">
+            <p className="text-sm text-gray-600 mt-2 line-clamp-2 leading-relaxed">
               {task.description}
             </p>
           )}
         </div>
 
-        <Menu as="div" className="relative ml-2">
-          <Menu.Button className="flex items-center p-1 rounded-full hover:bg-gray-100">
-            <EllipsisVerticalIcon className="w-4 h-4 text-gray-400" />
-          </Menu.Button>
-          <Transition
-            as={Fragment}
-            enter="transition ease-out duration-100"
-            enterFrom="transform opacity-0 scale-95"
-            enterTo="transform opacity-100 scale-100"
-            leave="transition ease-in duration-75"
-            leaveFrom="transform opacity-100 scale-100"
-            leaveTo="transform opacity-0 scale-95"
-          >
-            <Menu.Items className="absolute right-0 z-10 mt-2 w-48 origin-top-right rounded-md bg-white py-1 shadow-lg ring-1 ring-black ring-opacity-5 focus:outline-none">
-              <Menu.Item>
-                {({ active }) => (
-                  <button
-                    onClick={onView}
-                    className={`${
-                      active ? "bg-gray-100" : ""
-                    } flex w-full items-center px-4 py-2 text-sm text-gray-700`}
-                  >
-                    <EyeIcon className="w-4 h-4 mr-3" />
-                    View Details
-                  </button>
-                )}
-              </Menu.Item>
-              {canEditTask && (
-                <Menu.Item>
-                  {({ active }) => (
-                    <button
-                      onClick={onEdit}
-                      className={`${
-                        active ? "bg-gray-100" : ""
-                      } flex w-full items-center px-4 py-2 text-sm text-gray-700`}
-                    >
-                      <PencilIcon className="w-4 h-4 mr-3" />
-                      Edit Task
-                    </button>
-                  )}
-                </Menu.Item>
-              )}
-              {canDeleteTask && (
-                <Menu.Item>
-                  {({ active }) => (
-                    <button
-                      onClick={onDelete}
-                      disabled={isDeleting}
-                      className={`${
-                        active ? "bg-gray-100" : ""
-                      } flex w-full items-center px-4 py-2 text-sm text-red-700 disabled:opacity-50`}
-                    >
-                      <TrashIcon className="w-4 h-4 mr-3" />
-                      {isDeleting ? "Deleting..." : "Delete Task"}
-                    </button>
-                  )}
-                </Menu.Item>
-              )}
-            </Menu.Items>
-          </Transition>
-        </Menu>
+        <div className="flex items-center space-x-1 ml-3">
+          {canEditTask && (
+            <button
+              onClick={(e) => {
+                e.stopPropagation();
+                onEdit();
+              }}
+              className="p-1.5 text-gray-500 hover:text-green-600 hover:bg-green-50 rounded-lg transition-colors opacity-0 group-hover:opacity-100"
+              title="Edit Task"
+            >
+              <PencilIcon className="w-4 h-4" />
+            </button>
+          )}
+          {canDeleteTask && (
+            <button
+              onClick={(e) => {
+                e.stopPropagation();
+                onDelete();
+              }}
+              disabled={isDeleting}
+              className="p-1.5 text-gray-500 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors opacity-0 group-hover:opacity-100 disabled:opacity-50"
+              title="Delete Task"
+            >
+              <TrashIcon className="w-4 h-4" />
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Status and Priority */}
-      <div className="flex items-center gap-2 mb-3">
+      <div className="flex items-center gap-2 mb-4">
         <span
-          className={`inline-flex items-center px-2 py-1 rounded-full text-xs font-medium ${
+          className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold shadow-sm ${
             statusColors[task.status]
           }`}
         >
           {task.status?.replace("_", " ").toUpperCase()}
         </span>
         <span
-          className={`inline-flex items-center px-2 py-1 rounded-full text-xs font-medium ${
+          className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold shadow-sm ${
             priorityColors[task.priority]
           }`}
         >
@@ -173,16 +150,16 @@ export default function TaskCard({
       {/* Due Date */}
       {task.dueDate && (
         <div
-          className={`flex items-center text-xs mb-3 ${
+          className={`flex items-center text-xs mb-4 px-2 py-1 rounded-lg ${
             isOverdue
-              ? "text-red-600"
+              ? "bg-red-50 text-red-700 border border-red-200"
               : daysUntilDue <= 3
-              ? "text-orange-600"
-              : "text-gray-600"
+              ? "bg-orange-50 text-orange-700 border border-orange-200"
+              : "bg-gray-50 text-gray-600 border border-gray-200"
           }`}
         >
-          <CalendarIcon className="w-3 h-3 mr-1" />
-          <span>
+          <CalendarIcon className="w-3 h-3 mr-1.5" />
+          <span className="font-medium">
             {isOverdue
               ? `${Math.abs(daysUntilDue)} days overdue`
               : daysUntilDue === 0
@@ -198,45 +175,47 @@ export default function TaskCard({
         <div className="flex items-center">
           {task.assignedTo ? (
             <div className="flex items-center">
-              <div className="w-6 h-6 bg-gray-300 rounded-full flex items-center justify-center mr-2">
-                <span className="text-xs font-medium text-gray-700">
+              <div className="w-7 h-7 bg-gradient-to-r from-blue-500 to-purple-600 rounded-full flex items-center justify-center mr-2 shadow-sm">
+                <span className="text-xs font-bold text-white">
                   {task.assignedTo.name?.charAt(0).toUpperCase()}
                 </span>
               </div>
-              <span className="text-xs text-gray-600">
+              <span className="text-xs font-medium text-gray-700">
                 {task.assignedTo.name}
               </span>
             </div>
           ) : (
             <div className="flex items-center text-gray-400">
-              <UserIcon className="w-4 h-4 mr-1" />
-              <span className="text-xs">Unassigned</span>
+              <div className="w-7 h-7 bg-gray-200 rounded-full flex items-center justify-center mr-2">
+                <UserIcon className="w-3 h-3" />
+              </div>
+              <span className="text-xs font-medium">Unassigned</span>
             </div>
           )}
         </div>
 
         {/* Comments Count */}
         {task.comments && task.comments.length > 0 && (
-          <div className="flex items-center text-gray-500">
-            <ChatBubbleLeftIcon className="w-4 h-4 mr-1" />
-            <span className="text-xs">{task.comments.length}</span>
+          <div className="flex items-center text-gray-500 bg-gray-50 px-2 py-1 rounded-lg">
+            <ChatBubbleLeftIcon className="w-3 h-3 mr-1" />
+            <span className="text-xs font-medium">{task.comments.length}</span>
           </div>
         )}
       </div>
 
       {/* Progress Bar for Subtasks */}
       {task.subtasks && task.subtasks.length > 0 && (
-        <div className="mt-3">
-          <div className="flex items-center justify-between text-xs text-gray-600 mb-1">
-            <span>Subtasks</span>
-            <span>
+        <div className="mt-4 pt-3 border-t border-gray-100">
+          <div className="flex items-center justify-between text-xs text-gray-600 mb-2">
+            <span className="font-medium">Subtasks</span>
+            <span className="font-semibold">
               {task.subtasks.filter((st) => st.completed).length}/
               {task.subtasks.length}
             </span>
           </div>
-          <div className="w-full bg-gray-200 rounded-full h-1">
+          <div className="w-full bg-gray-200 rounded-full h-2 overflow-hidden">
             <div
-              className="bg-blue-600 h-1 rounded-full transition-all duration-300"
+              className="bg-gradient-to-r from-blue-500 to-blue-600 h-2 rounded-full transition-all duration-500 ease-out"
               style={{
                 width: `${
                   (task.subtasks.filter((st) => st.completed).length /
@@ -251,11 +230,11 @@ export default function TaskCard({
 
       {/* Estimated Hours */}
       {task.estimatedHours && (
-        <div className="mt-3 flex items-center text-xs text-gray-600">
-          <ClockIcon className="w-3 h-3 mr-1" />
-          <span>{task.estimatedHours}h estimated</span>
+        <div className="mt-4 pt-3 border-t border-gray-100 flex items-center text-xs text-gray-600 bg-gray-50 px-2 py-1 rounded-lg">
+          <ClockIcon className="w-3 h-3 mr-1.5" />
+          <span className="font-medium">{task.estimatedHours}h estimated</span>
           {task.actualHours && (
-            <span className="ml-2">({task.actualHours}h actual)</span>
+            <span className="ml-2 text-gray-500">({task.actualHours}h actual)</span>
           )}
         </div>
       )}

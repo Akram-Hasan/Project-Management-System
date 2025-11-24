@@ -7,10 +7,7 @@ import {
   CurrencyDollarIcon,
   PencilIcon,
   TrashIcon,
-  EllipsisVerticalIcon,
 } from "@heroicons/react/24/outline";
-import { Menu, Transition } from "@headlessui/react";
-import { Fragment } from "react";
 
 const statusColors = {
   planning: "bg-yellow-100 text-yellow-800",
@@ -24,7 +21,7 @@ const priorityColors = {
   low: "bg-blue-100 text-blue-800",
   medium: "bg-yellow-100 text-yellow-800",
   high: "bg-orange-100 text-orange-800",
-  urgent: "bg-red-100 text-red-800",
+  critical: "bg-red-100 text-red-800", // Added 'critical' to match backend model
 };
 
 export default function ProjectHeader({
@@ -33,7 +30,6 @@ export default function ProjectHeader({
   canDelete,
   onEdit,
   onDelete,
-  isDeleting,
 }) {
   const { user } = useAuth();
 
@@ -47,11 +43,20 @@ export default function ProjectHeader({
   };
 
   const formatCurrency = (amount) => {
-    if (!amount) return "Not set";
-    return new Intl.NumberFormat("en-US", {
-      style: "currency",
-      currency: "USD",
-    }).format(amount);
+    if (!amount && amount !== 0) return "Not set";
+    const currency = project.currency || "USD";
+    const locale = currency === "INR" ? "en-IN" : "en-US";
+    try {
+      return new Intl.NumberFormat(locale, {
+        style: "currency",
+        currency,
+      }).format(Number(amount));
+    } catch (_) {
+      return new Intl.NumberFormat("en-US", {
+        style: "currency",
+        currency: "USD",
+      }).format(Number(amount));
+    }
   };
 
   const calculateProgress = () => {
@@ -136,55 +141,29 @@ export default function ProjectHeader({
             </div>
           </div>
 
-          {/* Actions Menu */}
-          <Menu as="div" className="relative ml-4">
-            <Menu.Button className="flex items-center p-2 rounded-full hover:bg-gray-100">
-              <EllipsisVerticalIcon className="w-6 h-6 text-gray-400" />
-            </Menu.Button>
-            <Transition
-              as={Fragment}
-              enter="transition ease-out duration-100"
-              enterFrom="transform opacity-0 scale-95"
-              enterTo="transform opacity-100 scale-100"
-              leave="transition ease-in duration-75"
-              leaveFrom="transform opacity-100 scale-100"
-              leaveTo="transform opacity-0 scale-95"
-            >
-              <Menu.Items className="absolute right-0 z-10 mt-2 w-48 origin-top-right rounded-md bg-white py-1 shadow-lg ring-1 ring-black ring-opacity-5 focus:outline-none">
-                {canEdit && (
-                  <Menu.Item>
-                    {({ active }) => (
-                      <button
-                        onClick={onEdit}
-                        className={`${
-                          active ? "bg-gray-100" : ""
-                        } flex w-full items-center px-4 py-2 text-sm text-gray-700`}
-                      >
-                        <PencilIcon className="w-4 h-4 mr-3" />
-                        Edit Project
-                      </button>
-                    )}
-                  </Menu.Item>
-                )}
-                {canDelete && (
-                  <Menu.Item>
-                    {({ active }) => (
-                      <button
-                        onClick={onDelete}
-                        disabled={isDeleting}
-                        className={`${
-                          active ? "bg-gray-100" : ""
-                        } flex w-full items-center px-4 py-2 text-sm text-red-700 disabled:opacity-50`}
-                      >
-                        <TrashIcon className="w-4 h-4 mr-3" />
-                        {isDeleting ? "Deleting..." : "Delete Project"}
-                      </button>
-                    )}
-                  </Menu.Item>
-                )}
-              </Menu.Items>
-            </Transition>
-          </Menu>
+          {/* Action Buttons */}
+          <div className="flex items-center space-x-2 ml-4">
+            {canEdit && (
+              <button
+                onClick={onEdit}
+                className="flex items-center px-3 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-md hover:bg-gray-50 hover:text-green-600 hover:border-green-300 transition-colors"
+                title="Edit Project"
+              >
+                <PencilIcon className="w-4 h-4 mr-2" />
+                Edit
+              </button>
+            )}
+            {canDelete && (
+              <button
+                onClick={onDelete}
+                className="flex items-center px-3 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-md hover:bg-gray-50 hover:text-red-600 hover:border-red-300 transition-colors"
+                title="Delete Project"
+              >
+                <TrashIcon className="w-4 h-4 mr-2" />
+                Delete
+              </button>
+            )}
+          </div>
         </div>
       </div>
 

@@ -1,8 +1,9 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { useQuery, useMutation, useQueryClient } from "react-query";
 import { useAuth } from "../../contexts/AuthContext";
 import { api } from "../../utils/api";
 import LoadingSpinner from "../UI/LoadingSpinner";
+import FilterSelect from "../UI/FilterSelect";
 import {
   CalendarIcon,
   ClockIcon,
@@ -20,19 +21,34 @@ export default function ProjectTimeline({ project, canEdit }) {
   const { user } = useAuth();
   const queryClient = useQueryClient();
 
-  const [showAddMilestone, setShowAddMilestone] = useState(false);
-  const [editingMilestone, setEditingMilestone] = useState(null);
-  const [milestoneForm, setMilestoneForm] = useState({
+  const [showAddTimeline, setShowAddTimeline] = useState(false);
+  const [editingTimeline, setEditingTimeline] = useState(null);
+  const [errors, setErrors] = useState({});
+  const [timelineForm, setTimelineForm] = useState({
     title: "",
     description: "",
-    dueDate: "",
+    startDate: "",
+    endDate: "",
     status: "pending",
+    priority: "medium",
+    assignedTo: "",
+    tags: [],
   });
 
   // Fetch project tasks for timeline
   const { data: tasksData, isLoading: tasksLoading } = useQuery(
     ["project-tasks", project._id],
-    () => api.getTasks({ project: project._id }),
+    () => api.getTasks({ project: project._id, limit: 1000 }),
+    {
+      enabled: !!project._id,
+      staleTime: 30000,
+    }
+  );
+
+  // Fetch project timelines
+  const { data: timelinesData, isLoading: timelinesLoading } = useQuery(
+    ["project-timelines", project._id],
+    () => api.getTimelines(project._id),
     {
       enabled: !!project._id,
       staleTime: 30000,
@@ -40,6 +56,94 @@ export default function ProjectTimeline({ project, canEdit }) {
   );
 
   const tasks = tasksData?.data?.tasks || [];
+  const timelines = timelinesData?.data?.timelines || [];
+
+  // Memoize static options to prevent unnecessary re-renders
+  const statusOptions = useMemo(() => [
+    { value: "pending", label: "Pending" },
+    { value: "in_progress", label: "In Progress" },
+    { value: "completed", label: "Completed" },
+    { value: "cancelled", label: "Cancelled" },
+  ], []);
+
+  const priorityOptions = useMemo(() => [
+    { value: "low", label: "Low" },
+    { value: "medium", label: "Medium" },
+    { value: "high", label: "High" },
+  ], []);
+
+  // Handle modal state when editingTimeline changes
+  useEffect(() => {
+    if (editingTimeline) {
+      setShowAddTimeline(true);
+    }
+  }, [editingTimeline]);
+
+  // Validation functions
+  const validateForm = () => {
+    const newErrors = {};
+
+    if (!timelineForm.title.trim()) {
+      newErrors.title = "Please enter the timeline's title.";
+    }
+
+    if (timelineForm.startDate && timelineForm.endDate) {
+      const startDate = new Date(timelineForm.startDate);
+      const endDate = new Date(timelineForm.endDate);
+      if (endDate <= startDate) {
+        newErrors.endDate = "End date should always be after start date.";
+      }
+    }
+
+    setErrors(newErrors);
+    return Object.keys(newErrors).length === 0;
+  };
+
+  const handleTitleFocus = () => {
+    if (!timelineForm.title.trim()) {
+      setErrors(prev => ({ ...prev, title: "Please enter the timeline's title." }));
+    }
+  };
+
+  const handleTitleBlur = () => {
+    if (!timelineForm.title.trim()) {
+      setErrors(prev => ({ ...prev, title: "Please enter the timeline's title." }));
+    } else {
+      setErrors(prev => ({ ...prev, title: "" }));
+    }
+  };
+
+  const handleTitleChange = (e) => {
+    const value = e.target.value;
+    setTimelineForm({ ...timelineForm, title: value });
+    
+    // Clear error if user starts typing
+    if (value.trim()) {
+      setErrors(prev => ({ ...prev, title: "" }));
+    }
+  };
+
+  const handleDateChange = (field, value) => {
+    const newForm = { ...timelineForm, [field]: value };
+    setTimelineForm(newForm);
+
+    // Clear previous date errors
+    setErrors(prev => ({ ...prev, endDate: "" }));
+
+    // Validate dates if both are present
+    if (newForm.startDate && newForm.endDate) {
+      const startDate = new Date(newForm.startDate);
+      const endDate = new Date(newForm.endDate);
+      if (endDate <= startDate) {
+        setErrors(prev => ({ ...prev, endDate: "End date should always be after start date." }));
+      }
+    }
+  };
+
+  const handleSelectChange = (e) => {
+    const { name, value } = e.target;
+    setTimelineForm({ ...timelineForm, [name]: value });
+  };
 
   // Calculate project progress
   const calculateProgress = () => {
@@ -83,52 +187,6 @@ export default function ProjectTimeline({ project, canEdit }) {
         )
       : 0;
 
-  // Mock milestones (in a real app, these would come from the API)
-  const milestones = [
-    {
-      id: 1,
-      title: "Project Kickoff",
-      description: "Initial project setup and team alignment",
-      dueDate: project.startDate,
-      status: "completed",
-      completedDate: project.startDate,
-    },
-    {
-      id: 2,
-      title: "Design Phase Complete",
-      description: "All design mockups and prototypes ready",
-      dueDate: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000)
-        .toISOString()
-        .split("T")[0],
-      status: "in_progress",
-    },
-    {
-      id: 3,
-      title: "Development Phase Complete",
-      description: "Core functionality development finished",
-      dueDate: new Date(Date.now() + 21 * 24 * 60 * 60 * 1000)
-        .toISOString()
-        .split("T")[0],
-      status: "pending",
-    },
-    {
-      id: 4,
-      title: "Testing & QA Complete",
-      description: "All testing phases completed",
-      dueDate: new Date(Date.now() + 28 * 24 * 60 * 60 * 1000)
-        .toISOString()
-        .split("T")[0],
-      status: "pending",
-    },
-    {
-      id: 5,
-      title: "Project Delivery",
-      description: "Final project delivery to client",
-      dueDate: project.endDate,
-      status: "pending",
-    },
-  ];
-
   const formatDate = (date) => {
     if (!date) return "Not set";
     return new Date(date).toLocaleDateString();
@@ -142,7 +200,7 @@ export default function ProjectTimeline({ project, canEdit }) {
         return "bg-blue-100 text-blue-800";
       case "pending":
         return "bg-gray-100 text-gray-800";
-      case "overdue":
+      case "cancelled":
         return "bg-red-100 text-red-800";
       default:
         return "bg-gray-100 text-gray-800";
@@ -155,12 +213,128 @@ export default function ProjectTimeline({ project, canEdit }) {
         return <CheckCircleIcon className="w-5 h-5 text-green-600" />;
       case "in_progress":
         return <ClockIcon className="w-5 h-5 text-blue-600" />;
-      case "overdue":
+      case "cancelled":
         return <ExclamationTriangleIcon className="w-5 h-5 text-red-600" />;
       default:
         return <CalendarIcon className="w-5 h-5 text-gray-600" />;
     }
   };
+
+  const getPriorityColor = (priority) => {
+    switch (priority) {
+      case "high":
+        return "bg-red-100 text-red-800";
+      case "medium":
+        return "bg-yellow-100 text-yellow-800";
+      case "low":
+        return "bg-green-100 text-green-800";
+      default:
+        return "bg-gray-100 text-gray-800";
+    }
+  };
+
+  // Timeline mutations
+  const createTimelineMutation = useMutation(api.createTimeline, {
+    onSuccess: () => {
+      queryClient.invalidateQueries(["project-timelines", project._id]);
+      setShowAddTimeline(false);
+      setErrors({});
+      setTimelineForm({
+        title: "",
+        description: "",
+        startDate: "",
+        endDate: "",
+        status: "pending",
+        priority: "medium",
+        assignedTo: "",
+        tags: [],
+      });
+      toast.success("Timeline created successfully");
+    },
+    onError: (error) => {
+      toast.error(error.response?.data?.message || "Failed to create timeline");
+    },
+  });
+
+  const updateTimelineMutation = useMutation(
+    ({ id, data }) => api.updateTimeline(id, data),
+    {
+      onSuccess: () => {
+        queryClient.invalidateQueries(["project-timelines", project._id]);
+        setShowAddTimeline(false);
+        setEditingTimeline(null);
+        setErrors({});
+        setTimelineForm({
+          title: "",
+          description: "",
+          startDate: "",
+          endDate: "",
+          status: "pending",
+          priority: "medium",
+          assignedTo: "",
+          tags: [],
+        });
+        toast.success("Timeline updated successfully");
+      },
+      onError: (error) => {
+        toast.error(error.response?.data?.message || "Failed to update timeline");
+      },
+    }
+  );
+
+  const deleteTimelineMutation = useMutation(api.deleteTimeline, {
+    onSuccess: () => {
+      queryClient.invalidateQueries(["project-timelines", project._id]);
+      toast.success("Timeline deleted successfully");
+    },
+    onError: (error) => {
+      toast.error(error.response?.data?.message || "Failed to delete timeline");
+    },
+  });
+
+  const handleSubmit = (e) => {
+    e.preventDefault();
+    
+    if (!validateForm()) {
+      return;
+    }
+
+    const timelineData = {
+      ...timelineForm,
+      project: project._id,
+      assignedTo: timelineForm.assignedTo && timelineForm.assignedTo.trim() !== "" ? timelineForm.assignedTo : undefined,
+    };
+
+    if (editingTimeline) {
+      updateTimelineMutation.mutate({ id: editingTimeline._id, data: timelineData });
+    } else {
+      createTimelineMutation.mutate(timelineData);
+    }
+  };
+
+  const handleEdit = (timeline) => {
+    setEditingTimeline(timeline);
+    setTimelineForm({
+      title: timeline.title,
+      description: timeline.description || "",
+      startDate: timeline.startDate ? timeline.startDate.split('T')[0] : "",
+      endDate: timeline.endDate ? timeline.endDate.split('T')[0] : "",
+      status: timeline.status,
+      priority: timeline.priority,
+      assignedTo: timeline.assignedTo?._id || "",
+      tags: timeline.tags || [],
+    });
+  };
+
+  const handleDelete = (timeline) => {
+    if (window.confirm(`Are you sure you want to delete "${timeline.title}"?`)) {
+      deleteTimelineMutation.mutate(timeline._id);
+    }
+  };
+
+  if (tasksLoading || timelinesLoading) {
+    return <LoadingSpinner />;
+  }
 
   return (
     <div className="space-y-6">
@@ -248,162 +422,320 @@ export default function ProjectTimeline({ project, canEdit }) {
         </div>
       </div>
 
-      {/* Milestones */}
+      {/* Project Timelines */}
       <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
         <div className="flex items-center justify-between mb-4">
           <h3 className="text-lg font-medium text-gray-900">
-            Project Milestones
+            Project Timelines
           </h3>
           {canEdit && (
             <button
-              onClick={() => setShowAddMilestone(true)}
+              onClick={() => {
+                setShowAddTimeline(true);
+                setEditingTimeline(null);
+                setTimelineForm({
+                  title: "",
+                  description: "",
+                  startDate: "",
+                  endDate: "",
+                  status: "pending",
+                  priority: "medium",
+                  assignedTo: "",
+                  tags: [],
+                });
+              }}
               className="flex items-center gap-2 px-3 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 text-sm"
             >
               <PlusIcon className="w-4 h-4" />
-              Add Milestone
+              Add Timeline
             </button>
           )}
         </div>
 
         <div className="space-y-4">
-          {milestones.map((milestone, index) => (
-            <div
-              key={milestone.id}
-              className="flex items-center p-4 border border-gray-200 rounded-lg hover:bg-gray-50"
-            >
-              <div className="flex-shrink-0 mr-4">
-                {getStatusIcon(milestone.status)}
+          {timelines.length === 0 ? (
+            <div className="text-center py-8 text-gray-500">
+              <CalendarIcon className="w-12 h-12 mx-auto mb-4 text-gray-300" />
+              <p>No timelines created yet</p>
+              <p className="text-sm">Create timelines to track project phases and milestones</p>
+            </div>
+          ) : (
+            timelines.map((timeline) => (
+              <div
+                key={timeline._id}
+                className="flex items-center p-4 border border-gray-200 rounded-lg hover:bg-gray-50"
+              >
+                <div className="flex-shrink-0 mr-4">
+                  {getStatusIcon(timeline.status)}
+                </div>
+
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center justify-between">
+                    <h4 className="text-sm font-medium text-gray-900">
+                      {timeline.title}
+                    </h4>
+                    <div className="flex items-center gap-2">
+                      <span
+                        className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${getPriorityColor(
+                          timeline.priority
+                        )}`}
+                      >
+                        {timeline.priority.toUpperCase()}
+                      </span>
+                      <span
+                        className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${getStatusColor(
+                          timeline.status
+                        )}`}
+                      >
+                        {timeline.status.replace("_", " ").toUpperCase()}
+                      </span>
+                    </div>
+                  </div>
+                  {timeline.description && (
+                    <p className="text-sm text-gray-600 mt-1">
+                      {timeline.description}
+                    </p>
+                  )}
+                  <div className="flex items-center text-xs text-gray-500 mt-2">
+                    <CalendarIcon className="w-3 h-3 mr-1" />
+                    <span>Start: {formatDate(timeline.startDate)}</span>
+                    <span className="mx-2">•</span>
+                    <span>End: {formatDate(timeline.endDate)}</span>
+                    {timeline.completedDate && (
+                      <>
+                        <span className="mx-2">•</span>
+                        <span>
+                          Completed: {formatDate(timeline.completedDate)}
+                        </span>
+                      </>
+                    )}
+                  </div>
+                  {timeline.assignedTo && (
+                    <div className="text-xs text-gray-500 mt-1">
+                      Assigned to: {timeline.assignedTo.name}
+                    </div>
+                  )}
+                  {timeline.tags && timeline.tags.length > 0 && (
+                    <div className="flex flex-wrap gap-1 mt-2">
+                      {timeline.tags.map((tag, index) => (
+                        <span
+                          key={index}
+                          className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-blue-100 text-blue-800"
+                        >
+                          {tag}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                {canEdit && (
+                  <Menu as="div" className="relative ml-4">
+                    <Menu.Button className="flex items-center p-1 rounded-full hover:bg-gray-100">
+                      <svg
+                        className="w-4 h-4 text-gray-400"
+                        fill="currentColor"
+                        viewBox="0 0 20 20"
+                      >
+                        <path d="M10 6a2 2 0 110-4 2 2 0 010 4zM10 12a2 2 0 110-4 2 2 0 010 4zM10 18a2 2 0 110-4 2 2 0 010 4z" />
+                      </svg>
+                    </Menu.Button>
+                    <Transition
+                      as={Fragment}
+                      enter="transition ease-out duration-100"
+                      enterFrom="transform opacity-0 scale-95"
+                      enterTo="transform opacity-100 scale-100"
+                      leave="transition ease-in duration-75"
+                      leaveFrom="transform opacity-100 scale-100"
+                      leaveTo="transform opacity-0 scale-95"
+                    >
+                      <Menu.Items className="absolute right-0 z-10 mt-2 w-48 origin-top-right rounded-md bg-white py-1 shadow-lg ring-1 ring-black ring-opacity-5 focus:outline-none">
+                        <Menu.Item>
+                          {({ active }) => (
+                            <button
+                              onClick={() => handleEdit(timeline)}
+                              className={`${
+                                active ? "bg-gray-100" : ""
+                              } flex w-full items-center px-4 py-2 text-sm text-gray-700`}
+                            >
+                              <PencilIcon className="w-4 h-4 mr-3" />
+                              Edit Timeline
+                            </button>
+                          )}
+                        </Menu.Item>
+                        <Menu.Item>
+                          {({ active }) => (
+                            <button
+                              onClick={() => handleDelete(timeline)}
+                              className={`${
+                                active ? "bg-gray-100" : ""
+                              } flex w-full items-center px-4 py-2 text-sm text-red-700`}
+                            >
+                              <TrashIcon className="w-4 h-4 mr-3" />
+                              Delete Timeline
+                            </button>
+                          )}
+                        </Menu.Item>
+                      </Menu.Items>
+                    </Transition>
+                  </Menu>
+                )}
+              </div>
+            ))
+          )}
+        </div>
+      </div>
+
+      {/* Add/Edit Timeline Modal */}
+      {showAddTimeline && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+          <div className="bg-white rounded-lg p-6 w-full max-w-md mx-4">
+            <h3 className="text-lg font-medium text-gray-900 mb-4">
+              {editingTimeline ? "Edit Timeline" : "Add Timeline"}
+            </h3>
+            
+            <form onSubmit={handleSubmit} className="space-y-4">
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">
+                  Title *
+                </label>
+                <input
+                  type="text"
+                  value={timelineForm.title}
+                  onChange={handleTitleChange}
+                  onFocus={handleTitleFocus}
+                  onBlur={handleTitleBlur}
+                  className={`w-full px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 ${
+                    errors.title ? "border-red-300" : "border-gray-300"
+                  }`}
+                  required
+                />
+                {errors.title && (
+                  <p className="text-red-500 text-xs mt-1">
+                    {errors.title}
+                  </p>
+                )}
               </div>
 
-              <div className="flex-1 min-w-0">
-                <div className="flex items-center justify-between">
-                  <h4 className="text-sm font-medium text-gray-900">
-                    {milestone.title}
-                  </h4>
-                  <span
-                    className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${getStatusColor(
-                      milestone.status
-                    )}`}
-                  >
-                    {milestone.status.replace("_", " ").toUpperCase()}
-                  </span>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">
+                  Description
+                </label>
+                <textarea
+                  value={timelineForm.description}
+                  onChange={(e) => setTimelineForm({ ...timelineForm, description: e.target.value })}
+                  className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  rows={3}
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">
+                    Start Date *
+                  </label>
+                  <input
+                    type="date"
+                    value={timelineForm.startDate}
+                    onChange={(e) => handleDateChange('startDate', e.target.value)}
+                    className={`w-full px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 ${
+                      errors.startDate ? "border-red-300" : "border-gray-300"
+                    }`}
+                    required
+                  />
+                  {errors.startDate && (
+                    <p className="text-red-500 text-xs mt-1">
+                      {errors.startDate}
+                    </p>
+                  )}
                 </div>
-                <p className="text-sm text-gray-600 mt-1">
-                  {milestone.description}
-                </p>
-                <div className="flex items-center text-xs text-gray-500 mt-2">
-                  <CalendarIcon className="w-3 h-3 mr-1" />
-                  <span>Due: {formatDate(milestone.dueDate)}</span>
-                  {milestone.completedDate && (
-                    <>
-                      <span className="mx-2">•</span>
-                      <span>
-                        Completed: {formatDate(milestone.completedDate)}
-                      </span>
-                    </>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">
+                    End Date *
+                  </label>
+                  <input
+                    type="date"
+                    value={timelineForm.endDate}
+                    onChange={(e) => handleDateChange('endDate', e.target.value)}
+                    min={timelineForm.startDate}
+                    className={`w-full px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 ${
+                      errors.endDate ? "border-red-300" : "border-gray-300"
+                    }`}
+                    required
+                  />
+                  {errors.endDate && (
+                    <p className="text-red-500 text-xs mt-1">
+                      {errors.endDate}
+                    </p>
                   )}
                 </div>
               </div>
 
-              {canEdit && (
-                <Menu as="div" className="relative ml-4">
-                  <Menu.Button className="flex items-center p-1 rounded-full hover:bg-gray-100">
-                    <svg
-                      className="w-4 h-4 text-gray-400"
-                      fill="currentColor"
-                      viewBox="0 0 20 20"
-                    >
-                      <path d="M10 6a2 2 0 110-4 2 2 0 010 4zM10 12a2 2 0 110-4 2 2 0 010 4zM10 18a2 2 0 110-4 2 2 0 010 4z" />
-                    </svg>
-                  </Menu.Button>
-                  <Transition
-                    as={Fragment}
-                    enter="transition ease-out duration-100"
-                    enterFrom="transform opacity-0 scale-95"
-                    enterTo="transform opacity-100 scale-100"
-                    leave="transition ease-in duration-75"
-                    leaveFrom="transform opacity-100 scale-100"
-                    leaveTo="transform opacity-0 scale-95"
-                  >
-                    <Menu.Items className="absolute right-0 z-10 mt-2 w-48 origin-top-right rounded-md bg-white py-1 shadow-lg ring-1 ring-black ring-opacity-5 focus:outline-none">
-                      <Menu.Item>
-                        {({ active }) => (
-                          <button
-                            onClick={() => setEditingMilestone(milestone)}
-                            className={`${
-                              active ? "bg-gray-100" : ""
-                            } flex w-full items-center px-4 py-2 text-sm text-gray-700`}
-                          >
-                            <PencilIcon className="w-4 h-4 mr-3" />
-                            Edit Milestone
-                          </button>
-                        )}
-                      </Menu.Item>
-                      <Menu.Item>
-                        {({ active }) => (
-                          <button
-                            onClick={() => {
-                              if (
-                                window.confirm(
-                                  "Are you sure you want to delete this milestone?"
-                                )
-                              ) {
-                                toast.success("Milestone deleted");
-                              }
-                            }}
-                            className={`${
-                              active ? "bg-gray-100" : ""
-                            } flex w-full items-center px-4 py-2 text-sm text-red-700`}
-                          >
-                            <TrashIcon className="w-4 h-4 mr-3" />
-                            Delete Milestone
-                          </button>
-                        )}
-                      </Menu.Item>
-                    </Menu.Items>
-                  </Transition>
-                </Menu>
-              )}
-            </div>
-          ))}
-        </div>
-      </div>
-
-      {/* Timeline Visualization */}
-      <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
-        <h3 className="text-lg font-medium text-gray-900 mb-4">
-          Project Timeline
-        </h3>
-
-        <div className="relative">
-          {/* Timeline line */}
-          <div className="absolute left-8 top-0 bottom-0 w-0.5 bg-gray-300"></div>
-
-          <div className="space-y-6">
-            {milestones.map((milestone, index) => (
-              <div key={milestone.id} className="relative flex items-start">
-                <div className="flex-shrink-0 w-16 h-16 bg-white border-2 border-gray-300 rounded-full flex items-center justify-center z-10">
-                  {getStatusIcon(milestone.status)}
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">
+                    Status
+                  </label>
+                  <FilterSelect
+                    name="status"
+                    value={timelineForm.status}
+                    onChange={handleSelectChange}
+                    options={statusOptions}
+                    placeholder="Select Status"
+                  />
                 </div>
-                <div className="ml-6 flex-1">
-                  <div className="bg-gray-50 rounded-lg p-4">
-                    <h4 className="text-sm font-medium text-gray-900">
-                      {milestone.title}
-                    </h4>
-                    <p className="text-sm text-gray-600 mt-1">
-                      {milestone.description}
-                    </p>
-                    <div className="flex items-center text-xs text-gray-500 mt-2">
-                      <CalendarIcon className="w-3 h-3 mr-1" />
-                      <span>{formatDate(milestone.dueDate)}</span>
-                    </div>
-                  </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">
+                    Priority
+                  </label>
+                  <FilterSelect
+                    name="priority"
+                    value={timelineForm.priority}
+                    onChange={handleSelectChange}
+                    options={priorityOptions}
+                    placeholder="Select Priority"
+                  />
                 </div>
               </div>
-            ))}
+
+              <div className="flex justify-end space-x-3 pt-4">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowAddTimeline(false);
+                    setEditingTimeline(null);
+                    setErrors({});
+                    setTimelineForm({
+                      title: "",
+                      description: "",
+                      startDate: "",
+                      endDate: "",
+                      status: "pending",
+                      priority: "medium",
+                      assignedTo: "",
+                      tags: [],
+                    });
+                  }}
+                  className="px-4 py-2 text-sm font-medium text-gray-700 bg-gray-100 rounded-md hover:bg-gray-200"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={createTimelineMutation.isLoading || updateTimelineMutation.isLoading}
+                  className="px-4 py-2 text-sm font-medium text-white bg-blue-600 rounded-md hover:bg-blue-700 disabled:opacity-50"
+                >
+                  {createTimelineMutation.isLoading || updateTimelineMutation.isLoading
+                    ? "Saving..."
+                    : editingTimeline
+                    ? "Update Timeline"
+                    : "Create Timeline"}
+                </button>
+              </div>
+            </form>
           </div>
         </div>
-      </div>
+      )}
     </div>
   );
 }

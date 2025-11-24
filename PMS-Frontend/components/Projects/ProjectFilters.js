@@ -2,6 +2,8 @@ import { useState, useEffect } from "react";
 import { useQuery } from "react-query";
 import { api } from "../../utils/api";
 import { XMarkIcon } from "@heroicons/react/24/outline";
+import FilterSelect from "../UI/FilterSelect";
+import { useDepartments } from "../../hooks/useDepartments";
 
 export default function ProjectFilters({
   filters,
@@ -9,17 +11,7 @@ export default function ProjectFilters({
   onClearFilters,
 }) {
   const [localFilters, setLocalFilters] = useState(filters);
-
-  // Fetch users for project manager filter
-  const { data: usersData } = useQuery(
-    "users",
-    () => api.getUsers({ role: "project_manager" }),
-    {
-      staleTime: 5 * 60 * 1000, // 5 minutes
-    }
-  );
-
-  const projectManagers = usersData?.data?.users || [];
+  const { departmentOptions } = useDepartments();
 
   const statusOptions = [
     { value: "", label: "All Statuses" },
@@ -31,30 +23,32 @@ export default function ProjectFilters({
   ];
 
   const priorityOptions = [
-    { value: "", label: "All Priorities" },
-    { value: "low", label: "Low" },
-    { value: "medium", label: "Medium" },
-    { value: "high", label: "High" },
-    { value: "urgent", label: "Urgent" },
-  ];
-
-  const departmentOptions = [
-    { value: "", label: "All Departments" },
-    { value: "development", label: "Development" },
-    { value: "design", label: "Design" },
-    { value: "marketing", label: "Marketing" },
-    { value: "sales", label: "Sales" },
-    { value: "support", label: "Support" },
-    { value: "hr", label: "Human Resources" },
-    { value: "finance", label: "Finance" },
+    {
+      value: "",
+      label: "All Priorities"
+    },
+    {
+      value: "low",
+      label: "Low"
+    },
+    {
+      value: "medium",
+      label: "Medium"
+    },
+    {
+      value: "high",
+      label: "High"
+    }
+    // Removed "urgent" option to match backend model
   ];
 
   useEffect(() => {
     setLocalFilters(filters);
   }, [filters]);
 
-  const handleFilterChange = (key, value) => {
-    const newFilters = { ...localFilters, [key]: value };
+  const handleFilterChange = (e) => {
+    const { name, value } = e.target;
+    const newFilters = { ...localFilters, [name]: value };
     setLocalFilters(newFilters);
     onFilterChange(newFilters);
   };
@@ -64,7 +58,6 @@ export default function ProjectFilters({
       status: "",
       priority: "",
       department: "",
-      projectManager: "",
     });
     onClearFilters();
   };
@@ -74,7 +67,7 @@ export default function ProjectFilters({
   );
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 filter-dropdown">
       <div className="flex items-center justify-between">
         <h3 className="text-sm font-medium text-gray-900">Filter Projects</h3>
         {hasActiveFilters && (
@@ -88,23 +81,19 @@ export default function ProjectFilters({
         )}
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
         {/* Status Filter */}
         <div>
           <label className="block text-sm font-medium text-gray-700 mb-1">
             Status
           </label>
-          <select
+          <FilterSelect
+            name="status"
             value={localFilters.status}
-            onChange={(e) => handleFilterChange("status", e.target.value)}
-            className="w-full px-3 py-2 border border-gray-300 rounded-md focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-          >
-            {statusOptions.map((option) => (
-              <option key={option.value} value={option.value}>
-                {option.label}
-              </option>
-            ))}
-          </select>
+            onChange={handleFilterChange}
+            options={statusOptions}
+            placeholder="All Statuses"
+          />
         </div>
 
         {/* Priority Filter */}
@@ -112,17 +101,13 @@ export default function ProjectFilters({
           <label className="block text-sm font-medium text-gray-700 mb-1">
             Priority
           </label>
-          <select
+          <FilterSelect
+            name="priority"
             value={localFilters.priority}
-            onChange={(e) => handleFilterChange("priority", e.target.value)}
-            className="w-full px-3 py-2 border border-gray-300 rounded-md focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-          >
-            {priorityOptions.map((option) => (
-              <option key={option.value} value={option.value}>
-                {option.label}
-              </option>
-            ))}
-          </select>
+            onChange={handleFilterChange}
+            options={priorityOptions}
+            placeholder="All Priorities"
+          />
         </div>
 
         {/* Department Filter */}
@@ -130,38 +115,13 @@ export default function ProjectFilters({
           <label className="block text-sm font-medium text-gray-700 mb-1">
             Department
           </label>
-          <select
+          <FilterSelect
+            name="department"
             value={localFilters.department}
-            onChange={(e) => handleFilterChange("department", e.target.value)}
-            className="w-full px-3 py-2 border border-gray-300 rounded-md focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-          >
-            {departmentOptions.map((option) => (
-              <option key={option.value} value={option.value}>
-                {option.label}
-              </option>
-            ))}
-          </select>
-        </div>
-
-        {/* Project Manager Filter */}
-        <div>
-          <label className="block text-sm font-medium text-gray-700 mb-1">
-            Project Manager
-          </label>
-          <select
-            value={localFilters.projectManager}
-            onChange={(e) =>
-              handleFilterChange("projectManager", e.target.value)
-            }
-            className="w-full px-3 py-2 border border-gray-300 rounded-md focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-          >
-            <option value="">All Managers</option>
-            {projectManagers.map((manager) => (
-              <option key={manager._id} value={manager._id}>
-                {manager.name}
-              </option>
-            ))}
-          </select>
+            onChange={handleFilterChange}
+            options={departmentOptions}
+            placeholder="All Departments"
+          />
         </div>
       </div>
 
@@ -195,16 +155,6 @@ export default function ProjectFilters({
                 departmentOptions.find(
                   (opt) => opt.value === localFilters.department
                 )?.label
-              }
-            </span>
-          )}
-          {localFilters.projectManager && (
-            <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-orange-100 text-orange-800">
-              Manager:{" "}
-              {
-                projectManagers.find(
-                  (m) => m._id === localFilters.projectManager
-                )?.name
               }
             </span>
           )}

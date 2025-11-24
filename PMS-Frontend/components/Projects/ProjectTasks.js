@@ -4,9 +4,11 @@ import { useAuth } from "../../contexts/AuthContext";
 import { api } from "../../utils/api";
 import { DragDropContext, Droppable, Draggable } from "react-beautiful-dnd";
 import CreateTaskModal from "./CreateTaskModal";
+import EditTaskModal from "./EditTaskModal";
 import TaskCard from "./TaskCard";
 import TaskFilters from "./TaskFilters";
 import LoadingSpinner from "../UI/LoadingSpinner";
+import ConfirmationDialog from "../UI/ConfirmationDialog";
 import {
   PlusIcon,
   MagnifyingGlassIcon,
@@ -30,12 +32,16 @@ export default function ProjectTasks({ project, canEdit }) {
   const [searchTerm, setSearchTerm] = useState("");
   const [filters, setFilters] = useState({
     priority: "",
-    assignee: "",
+    assignedTo: "",
     dueDate: "",
   });
   const [showCreateModal, setShowCreateModal] = useState(false);
+  const [showEditModal, setShowEditModal] = useState(false);
+  const [showDeleteDialog, setShowDeleteDialog] = useState(false);
   const [showFilters, setShowFilters] = useState(false);
   const [viewMode, setViewMode] = useState("kanban"); // kanban or list
+  const [selectedTask, setSelectedTask] = useState(null);
+  const [taskToDelete, setTaskToDelete] = useState(null);
 
   // Fetch tasks for the project
   const {
@@ -48,7 +54,8 @@ export default function ProjectTasks({ project, canEdit }) {
       const response = await api.getTasks({ 
         project: project._id, 
         ...filters, 
-        search: searchTerm 
+        search: searchTerm,
+        limit: 1000
       });
       console.log("Tasks API Response:", response);
       return response;
@@ -58,6 +65,17 @@ export default function ProjectTasks({ project, canEdit }) {
       staleTime: 30000, // 30 seconds
     }
   );
+
+  // Fetch all users for assignee filter
+  const { data: usersData } = useQuery(
+    "users",
+    () => api.getUsers(),
+    {
+      staleTime: 5 * 60 * 1000, // 5 minutes
+    }
+  );
+
+  const allUsers = usersData?.data?.users || [];
 
   // Create task mutation
   const createTaskMutation = useMutation(
@@ -93,9 +111,30 @@ export default function ProjectTasks({ project, canEdit }) {
     }
   );
 
+  // Delete task mutation
+  const deleteTaskMutation = useMutation(
+    (taskId) => api.deleteTask(taskId),
+    {
+      onSuccess: () => {
+        queryClient.invalidateQueries(["project-tasks", project._id]);
+        queryClient.invalidateQueries(["project", project._id]);
+        setShowDeleteDialog(false);
+        setTaskToDelete(null);
+        toast.success("Task deleted successfully");
+      },
+      onError: (error) => {
+        toast.error(error.response?.data?.message || "Failed to delete task");
+      },
+    }
+  );
+
   const tasks = tasksData?.data?.tasks || [];
 
-  // Group tasks by status
+  // Debug: Log task statuses to see what we're working with
+  console.log("Task statuses from API:", tasks.map(t => t.status));
+  console.log("Column IDs:", columns.map(c => c.id));
+
+  // Group tasks by status - ensure all column IDs exist
   const tasksByStatus = tasks.reduce((acc, task) => {
     if (!acc[task.status]) {
       acc[task.status] = [];
@@ -103,6 +142,13 @@ export default function ProjectTasks({ project, canEdit }) {
     acc[task.status].push(task);
     return acc;
   }, {});
+
+  // Ensure all column IDs exist in tasksByStatus to prevent droppable errors
+  columns.forEach(column => {
+    if (!tasksByStatus[column.id]) {
+      tasksByStatus[column.id] = [];
+    }
+  });
 
   const handleDragEnd = async (result) => {
     const { destination, source, draggableId } = result;
@@ -140,6 +186,47 @@ export default function ProjectTasks({ project, canEdit }) {
     }
   };
 
+  const handleEditTask = (task) => {
+    setSelectedTask(task);
+    setShowEditModal(true);
+  };
+
+  const handleUpdateTask = async (taskData) => {
+    try {
+      await updateTaskMutation.mutateAsync({
+        taskId: selectedTask._id,
+        data: taskData,
+      });
+      setShowEditModal(false);
+      setSelectedTask(null);
+    } catch (error) {
+      console.error("Error updating task:", error);
+    }
+  };
+
+  const handleDeleteTask = (task) => {
+    setTaskToDelete(task);
+    setShowDeleteDialog(true);
+  };
+
+  const handleConfirmDelete = async () => {
+    try {
+      await deleteTaskMutation.mutateAsync(taskToDelete._id);
+    } catch (error) {
+      console.error("Error deleting task:", error);
+    }
+  };
+
+  const handleCancelDelete = () => {
+    setShowDeleteDialog(false);
+    setTaskToDelete(null);
+  };
+
+  const handleViewTask = (task) => {
+    // Navigate to task detail page
+    window.open(`/tasks/${task._id}`, '_blank');
+  };
+
   const handleSearch = (e) => {
     setSearchTerm(e.target.value);
   };
@@ -151,7 +238,7 @@ export default function ProjectTasks({ project, canEdit }) {
   const clearFilters = () => {
     setFilters({
       priority: "",
-      assignee: "",
+      assignedTo: "",
       dueDate: "",
     });
     setSearchTerm("");
@@ -240,7 +327,7 @@ export default function ProjectTasks({ project, canEdit }) {
           {/* Filter Toggle */}
           <button
             onClick={() => setShowFilters(!showFilters)}
-            className="flex items-center gap-2 px-4 py-2 border border-gray-300 rounded-lg hover:bg-gray-50"
+            className="flex items-center gap-2 px-4 py-2 border border-gray-300 rounded-lg hover:bg-gray-50 text-gray-700"
           >
             <FunnelIcon className="w-5 h-5" />
             Filters
@@ -255,6 +342,7 @@ export default function ProjectTasks({ project, canEdit }) {
               onFilterChange={handleFilterChange}
               onClearFilters={clearFilters}
               projectId={project._id}
+              users={allUsers}
             />
           </div>
         )}
@@ -263,57 +351,85 @@ export default function ProjectTasks({ project, canEdit }) {
       {/* Tasks Display */}
       {viewMode === "kanban" ? (
         <DragDropContext onDragEnd={handleDragEnd}>
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4">
-            {columns.map((column) => (
-              <div key={column.id} className="bg-gray-50 rounded-lg p-4">
-                <div className="flex items-center justify-between mb-4">
-                  <h4 className="font-medium text-gray-900">{column.title}</h4>
-                  <span className="text-sm text-gray-600">
-                    {tasksByStatus[column.id]?.length || 0}
-                  </span>
-                </div>
+          <div className="bg-white rounded-lg shadow-sm border border-gray-200">
+            <div className="p-4">
+              <div className="overflow-x-auto scrollbar-thin scrollbar-thumb-gray-300 scrollbar-track-gray-100">
+                <div className="flex gap-6 min-w-max pb-4">
+                  {columns.map((column) => (
+                    <div key={column.id} className="flex-shrink-0 w-80">
+                      <div className="bg-gray-50 rounded-lg p-4 h-full min-h-[500px]">
+                        <div className="flex items-center justify-between mb-4">
+                          <h4 className="font-medium text-gray-900">{column.title}</h4>
+                          <span className="text-sm text-gray-600 bg-white px-2 py-1 rounded-full font-medium">
+                            {tasksByStatus[column.id]?.length || 0}
+                          </span>
+                        </div>
 
-                <Droppable droppableId={column.id}>
-                  {(provided, snapshot) => (
-                    <div
-                      ref={provided.innerRef}
-                      {...provided.droppableProps}
-                      className={`min-h-[200px] space-y-3 ${
-                        snapshot.isDraggingOver ? "bg-blue-50" : ""
-                      }`}
-                    >
-                      {tasksByStatus[column.id]?.map((task, index) => (
-                        <Draggable
-                          key={task._id}
-                          draggableId={task._id}
-                          index={index}
+                        <Droppable
+                          droppableId={column.id}
+                          isDropDisabled={false}
+                          isCombineEnabled={false}
+                          ignoreContainerClipping={false}
+                          type="TASK"
                         >
                           {(provided, snapshot) => (
                             <div
                               ref={provided.innerRef}
-                              {...provided.draggableProps}
-                              {...provided.dragHandleProps}
-                              className={`${
-                                snapshot.isDragging
-                                  ? "rotate-2 shadow-lg"
-                                  : "hover:shadow-md"
-                              } transition-all duration-200`}
+                              {...provided.droppableProps}
+                              className={`min-h-[400px] space-y-3 transition-colors duration-200 ${
+                                snapshot.isDraggingOver 
+                                  ? "bg-blue-50 border-2 border-dashed border-blue-300 rounded-lg" 
+                                  : ""
+                              }`}
                             >
-                              <TaskCard
-                                task={task}
-                                canEdit={canEdit}
-                                compact={true}
-                              />
+                              {tasksByStatus[column.id]?.map((task, index) => (
+                                <Draggable
+                                  key={task._id}
+                                  draggableId={task._id}
+                                  index={index}
+                                  isDragDisabled={!canEdit}
+                                >
+                                  {(provided, snapshot) => (
+                                    <div
+                                      ref={provided.innerRef}
+                                      {...provided.draggableProps}
+                                      {...provided.dragHandleProps}
+                                      className={`${
+                                        snapshot.isDragging
+                                          ? "rotate-2 shadow-2xl scale-105 z-50"
+                                          : "hover:shadow-lg hover:-translate-y-1"
+                                      } transition-all duration-200 ease-out`}
+                                    >
+                                      <TaskCard
+                                        task={task}
+                                        canEdit={canEdit}
+                                        compact={true}
+                                        onEdit={() => handleEditTask(task)}
+                                        onDelete={() => handleDeleteTask(task)}
+                                        onView={() => handleViewTask(task)}
+                                      />
+                                    </div>
+                                  )}
+                                </Draggable>
+                              ))}
+                              {provided.placeholder}
+                              
+                              {/* Empty state for columns with no tasks */}
+                              {(!tasksByStatus[column.id] || tasksByStatus[column.id].length === 0) && (
+                                <div className="text-center py-8 text-gray-400">
+                                  <div className="text-4xl mb-2">📋</div>
+                                  <p className="text-sm">No tasks</p>
+                                </div>
+                              )}
                             </div>
                           )}
-                        </Draggable>
-                      ))}
-                      {provided.placeholder}
+                        </Droppable>
+                      </div>
                     </div>
-                  )}
-                </Droppable>
+                  ))}
+                </div>
               </div>
-            ))}
+            </div>
           </div>
         </DragDropContext>
       ) : (
@@ -326,6 +442,9 @@ export default function ProjectTasks({ project, canEdit }) {
                   task={task}
                   canEdit={canEdit}
                   compact={false}
+                  onEdit={() => handleEditTask(task)}
+                  onDelete={() => handleDeleteTask(task)}
+                  onView={() => handleViewTask(task)}
                 />
               ))}
               {tasks.length === 0 && (
@@ -378,6 +497,33 @@ export default function ProjectTasks({ project, canEdit }) {
           isLoading={createTaskMutation.isLoading}
         />
       )}
+
+      {/* Edit Task Modal */}
+      {showEditModal && selectedTask && (
+        <EditTaskModal
+          task={selectedTask}
+          isOpen={showEditModal}
+          onClose={() => {
+            setShowEditModal(false);
+            setSelectedTask(null);
+          }}
+          onSubmit={handleUpdateTask}
+          isLoading={updateTaskMutation.isLoading}
+        />
+      )}
+
+      {/* Delete Confirmation Dialog */}
+      <ConfirmationDialog
+        isOpen={showDeleteDialog}
+        onClose={handleCancelDelete}
+        onConfirm={handleConfirmDelete}
+        title="Delete Task"
+        message={`Are you sure you want to delete "${taskToDelete?.title}"? This action cannot be undone.`}
+        confirmText="Delete"
+        cancelText="Cancel"
+        type="danger"
+        isLoading={deleteTaskMutation.isLoading}
+      />
     </div>
   );
 }

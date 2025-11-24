@@ -10,6 +10,8 @@ const {
   validatePagination,
   validateObjectId,
 } = require("../middleware/validation");
+const { sendWelcomeEmail } = require("../services/emailService");
+const Task = require("../models/Task");
 
 const router = express.Router();
 
@@ -40,13 +42,36 @@ router.get(
         ];
       }
 
-      const users = await User.find(filter)
-        .select("-password")
-        .populate("projects", "name status")
-        .populate("teams", "name department")
-        .sort({ createdAt: -1 })
-        .skip(skip)
-        .limit(limit);
+      // Use aggregation so we can also attach the number of assigned tasks per user
+      const pipeline = [
+        { $match: filter },
+        { $sort: { createdAt: -1 } },
+        { $skip: skip },
+        { $limit: limit },
+        // Join tasks and compute count for assigned tasks
+        {
+          $lookup: {
+            from: "tasks",
+            let: { userId: "$_id" },
+            pipeline: [
+              { $match: { $expr: { $eq: ["$assignedTo", "$$userId"] } } },
+              { $count: "count" },
+            ],
+            as: "assignedTasks",
+          },
+        },
+        {
+          $addFields: {
+            taskCount: { $ifNull: [{ $arrayElemAt: ["$assignedTasks.count", 0] }, 0] },
+          },
+        },
+        { $project: { password: 0, assignedTasks: 0 } },
+      ];
+
+      const users = await User.aggregate(pipeline);
+
+      // Manually populate simple refs if needed (keep existing behavior minimal)
+      // Populate projects and teams names using an additional aggregation would be heavy; keep response lean for list
 
       const total = await User.countDocuments(filter);
 
@@ -73,8 +98,10 @@ router.get(
 );
 
 // @route   POST /api/users
-// @desc    Create a new user (Admin only - internal user creation)
-// @access  Private (Admin)
+// @desc    Create a new user (Admin/SuperAdmin only)
+// @access  Private (Admin/SuperAdmin)
+// @rules   - Regular admin can only create "user" role users
+//          - SuperAdmin can create "user" or "admin" role users
 router.post(
   "/",
   authenticateToken,
@@ -109,13 +136,29 @@ router.post(
         });
       }
 
+      // Role restriction logic
+      let finalRole = "user";
+      if (req.user.role === "superAdmin") {
+        // SuperAdmin can create users or admins
+        finalRole = role || "user";
+      } else if (req.user.role === "admin") {
+        // Regular admin can only create users (role should not be provided or must be "user")
+        if (role && role !== "user") {
+          return res.status(403).json({
+            success: false,
+            message: "Only Super Admin can create admin users",
+          });
+        }
+        finalRole = "user";
+      }
+
       // Create new user
       const user = new User({
         name,
         email,
         password,
-        role: role || "user",
-        department: department || "development",
+        role: finalRole,
+        department: department,
         phone,
         designation,
         skills: skills || [],
@@ -123,6 +166,17 @@ router.post(
       });
 
       await user.save();
+
+      // Send welcome email
+      try {
+        console.log('📧 Sending welcome email to:', user.email);
+        await sendWelcomeEmail(user.email, user.name);
+        console.log('✅ Welcome email sent successfully to:', user.email);
+      } catch (emailError) {
+        console.error('❌ Failed to send welcome email:', emailError);
+        // Don't fail the user creation if email sending fails
+        // The user is still created successfully
+      }
 
       res.status(201).json({
         success: true,
@@ -311,8 +365,10 @@ router.get(
 );
 
 // @route   PUT /api/users/:id
-// @desc    Update user (Admin only)
-// @access  Private (Admin)
+// @desc    Update user (Admin/SuperAdmin only)
+// @access  Private (Admin/SuperAdmin)
+// @rules   - Regular admin cannot change user role to admin
+//          - SuperAdmin can change user role to admin or user
 router.put(
   "/:id",
   authenticateToken,
@@ -346,6 +402,47 @@ router.put(
         }
       }
 
+      // Get the user being updated
+      const userToUpdate = await User.findById(req.params.id);
+      if (!userToUpdate) {
+        return res.status(404).json({
+          success: false,
+          message: "User not found",
+        });
+      }
+
+      // Role restriction logic - check if trying to change role
+      if (role && role !== userToUpdate.role) {
+        if (req.user.role === "admin") {
+          // Regular admin cannot change role to admin
+          if (role === "admin") {
+            return res.status(403).json({
+              success: false,
+              message: "Only Super Admin can make users admin",
+            });
+          }
+        }
+      }
+
+      // Permission check for status changes
+      if (isActive !== undefined && isActive !== userToUpdate.isActive) {
+        // Regular admins cannot change status of other admins or superadmins
+        if (req.user.role === "admin" && userToUpdate.role !== "user") {
+          return res.status(403).json({
+            success: false,
+            message: "Only Super Admin can change the status of admins and super admins",
+          });
+        }
+        
+        // Users cannot deactivate themselves
+        if (req.user._id.toString() === req.params.id) {
+          return res.status(400).json({
+            success: false,
+            message: "Cannot change your own status",
+          });
+        }
+      }
+
       const updateData = {};
       if (name) updateData.name = name;
       if (email) updateData.email = email;
@@ -360,13 +457,6 @@ router.put(
         new: true,
         runValidators: true,
       }).select("-password");
-
-      if (!user) {
-        return res.status(404).json({
-          success: false,
-          message: "User not found",
-        });
-      }
 
       res.json({
         success: true,
@@ -393,32 +483,93 @@ router.delete(
   validateObjectId("id"),
   async (req, res) => {
     try {
+      console.log(`🗑️ Attempting to delete user: ${req.params.id}`);
+      console.log(`👤 Current user: ${req.user._id}, Role: ${req.user.role}`);
+
       // Prevent admin from deleting themselves
       if (req.user._id.toString() === req.params.id) {
+        console.log(`❌ User attempted to delete their own account`);
         return res.status(400).json({
           success: false,
           message: "Cannot delete your own account",
         });
       }
 
-      const user = await User.findByIdAndDelete(req.params.id);
+      const user = await User.findById(req.params.id);
 
       if (!user) {
+        console.log(`❌ User not found: ${req.params.id}`);
         return res.status(404).json({
           success: false,
           message: "User not found",
         });
       }
 
+      console.log(`✅ Found user to delete: ${user.name} (${user.email})`);
+
+      // Import required models for cleanup
+      const Project = require("../models/Project");
+      const Task = require("../models/Task");
+      const Team = require("../models/Team");
+
+      // Remove user from all projects as project manager
+      await Project.updateMany(
+        { projectManager: req.params.id },
+        { $unset: { projectManager: 1 } }
+      );
+
+      // Remove user from all project team members
+      await Project.updateMany(
+        { "teamMembers.user": req.params.id },
+        { $pull: { teamMembers: { user: req.params.id } } }
+      );
+
+      // Remove user from all tasks as assignee
+      await Task.updateMany(
+        { assignedTo: req.params.id },
+        { $unset: { assignedTo: 1 } }
+      );
+
+      // Remove user from all tasks as creator (set to null)
+      await Task.updateMany(
+        { createdBy: req.params.id },
+        { $unset: { createdBy: 1 } }
+      );
+
+      // Remove user from all teams
+      await Team.updateMany(
+        { "members.user": req.params.id },
+        { $pull: { members: { user: req.params.id } } }
+      );
+
+      // Remove user from all teams as team lead
+      await Team.updateMany(
+        { teamLead: req.params.id },
+        { $unset: { teamLead: 1 } }
+      );
+
+      console.log(`🧹 Cleaned up user references from projects, tasks, and teams`);
+
+      // Finally delete the user
+      await User.findByIdAndDelete(req.params.id);
+      console.log(`✅ User deleted successfully`);
+
       res.json({
         success: true,
         message: "User deleted successfully",
       });
     } catch (error) {
-      console.error("Delete user error:", error);
+      console.error("❌ Delete user error:", error);
+      console.error("Error details:", {
+        message: error.message,
+        stack: error.stack,
+        userId: req.params.id,
+        currentUser: req.user._id
+      });
       res.status(500).json({
         success: false,
         message: "Failed to delete user",
+        error: process.env.NODE_ENV === 'development' ? error.message : undefined
       });
     }
   }

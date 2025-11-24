@@ -5,13 +5,9 @@ import {
   UserGroupIcon,
   ClockIcon,
   CurrencyDollarIcon,
-  EllipsisVerticalIcon,
   PencilIcon,
-  EyeIcon,
   TrashIcon,
 } from "@heroicons/react/24/outline";
-import { Menu, Transition } from "@headlessui/react";
-import { Fragment } from "react";
 
 const statusColors = {
   planning: "bg-yellow-100 text-yellow-800",
@@ -25,7 +21,7 @@ const priorityColors = {
   low: "bg-blue-100 text-blue-800",
   medium: "bg-yellow-100 text-yellow-800",
   high: "bg-orange-100 text-orange-800",
-  urgent: "bg-red-100 text-red-800",
+  critical: "bg-red-100 text-red-800", // Changed from 'urgent' to 'critical' to match backend
 };
 
 export default function ProjectCard({ project, onEdit, onView, onDelete }) {
@@ -38,11 +34,20 @@ export default function ProjectCard({ project, onEdit, onView, onDelete }) {
   };
 
   const formatCurrency = (amount) => {
-    if (!amount) return "Not set";
-    return new Intl.NumberFormat("en-US", {
-      style: "currency",
-      currency: "USD",
-    }).format(amount);
+    if (!amount && amount !== 0) return "Not set";
+    const currency = project.currency || "USD";
+    const locale = currency === "INR" ? "en-IN" : "en-US";
+    try {
+      return new Intl.NumberFormat(locale, {
+        style: "currency",
+        currency,
+      }).format(Number(amount));
+    } catch (_) {
+      return new Intl.NumberFormat("en-US", {
+        style: "currency",
+        currency: "USD",
+      }).format(Number(amount));
+    }
   };
 
   const calculateProgress = () => {
@@ -73,15 +78,23 @@ export default function ProjectCard({ project, onEdit, onView, onDelete }) {
 
   const progress = calculateProgress();
 
-  const canEdit =
-    hasPermission("edit_project") ||
-    (project.projectManager && project.projectManager._id === user?._id) ||
-    project.teamMembers?.some((member) => member._id === user?._id);
+  // All authenticated users can edit and delete any project
+  const canEdit = true;
+  const canDelete = true;
 
-  const canDelete = hasPermission("delete_project");
+  const handleCardClick = (e) => {
+    // Don't navigate if clicking on buttons
+    if (e.target.closest('button')) {
+      return;
+    }
+    onView();
+  };
 
   return (
-    <div className="bg-white rounded-lg shadow-sm border border-gray-200 hover:shadow-md transition-shadow duration-200">
+    <div 
+      className="bg-white rounded-lg shadow-sm border border-gray-200 hover:shadow-md transition-shadow duration-200 cursor-pointer"
+      onClick={handleCardClick}
+    >
       {/* Header */}
       <div className="p-6 pb-4">
         <div className="flex items-start justify-between mb-3">
@@ -94,67 +107,33 @@ export default function ProjectCard({ project, onEdit, onView, onDelete }) {
             </p>
           </div>
 
-          <Menu as="div" className="relative ml-3">
-            <Menu.Button className="flex items-center p-1 rounded-full hover:bg-gray-100">
-              <EllipsisVerticalIcon className="w-5 h-5 text-gray-400" />
-            </Menu.Button>
-            <Transition
-              as={Fragment}
-              enter="transition ease-out duration-100"
-              enterFrom="transform opacity-0 scale-95"
-              enterTo="transform opacity-100 scale-100"
-              leave="transition ease-in duration-75"
-              leaveFrom="transform opacity-100 scale-100"
-              leaveTo="transform opacity-0 scale-95"
-            >
-              <Menu.Items className="absolute right-0 z-10 mt-2 w-48 origin-top-right rounded-md bg-white py-1 shadow-lg ring-1 ring-black ring-opacity-5 focus:outline-none">
-                <Menu.Item>
-                  {({ active }) => (
-                    <button
-                      onClick={onView}
-                      className={`${
-                        active ? "bg-gray-100" : ""
-                      } flex w-full items-center px-4 py-2 text-sm text-gray-700`}
-                    >
-                      <EyeIcon className="w-4 h-4 mr-3" />
-                      View Details
-                    </button>
-                  )}
-                </Menu.Item>
-                {canEdit && (
-                  <Menu.Item>
-                    {({ active }) => (
-                      <button
-                        onClick={onEdit}
-                        className={`${
-                          active ? "bg-gray-100" : ""
-                        } flex w-full items-center px-4 py-2 text-sm text-gray-700`}
-                      >
-                        <PencilIcon className="w-4 h-4 mr-3" />
-                        Edit Project
-                      </button>
-                    )}
-                  </Menu.Item>
-                )}
-                {canDelete && (
-                  <Menu.Item>
-                    {({ active }) => (
-                      <button
-                        onClick={onDelete}
-                        disabled={isDeleting}
-                        className={`${
-                          active ? "bg-gray-100" : ""
-                        } flex w-full items-center px-4 py-2 text-sm text-red-700 disabled:opacity-50`}
-                      >
-                        <TrashIcon className="w-4 h-4 mr-3" />
-                        {isDeleting ? "Deleting..." : "Delete Project"}
-                      </button>
-                    )}
-                  </Menu.Item>
-                )}
-              </Menu.Items>
-            </Transition>
-          </Menu>
+          <div className="flex items-center space-x-2 ml-4">
+            {canEdit && (
+              <button
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onEdit();
+                }}
+                className="p-2 text-gray-500 hover:text-green-600 hover:bg-green-50 rounded-lg transition-colors border border-gray-200 hover:border-green-300"
+                title="Edit Project"
+              >
+                <PencilIcon className="h-5 w-5" />
+              </button>
+            )}
+            {canDelete && (
+              <button
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onDelete();
+                }}
+                disabled={isDeleting}
+                className="p-2 text-gray-500 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors border border-gray-200 hover:border-red-300 disabled:opacity-50"
+                title="Delete Project"
+              >
+                <TrashIcon className="h-5 w-5" />
+              </button>
+            )}
+          </div>
         </div>
 
         {/* Status and Priority */}
@@ -193,31 +172,45 @@ export default function ProjectCard({ project, onEdit, onView, onDelete }) {
       {/* Stats */}
       <div className="px-6 py-3 bg-gray-50 rounded-b-lg">
         <div className="grid grid-cols-2 gap-4 text-sm">
-          <div className="flex items-center text-gray-600">
+          <div className="flex items-center text-gray-700">
             <CalendarIcon className="w-4 h-4 mr-2 flex-shrink-0" />
-            <span className="truncate" title={`Start: ${formatDate(project.startDate)} - End: ${formatDate(project.endDate)}`}>
+            <span className="truncate font-medium" title={`Start: ${formatDate(project.startDate)} - End: ${formatDate(project.endDate)}`}>
               Due: {formatDate(project.endDate)}
             </span>
           </div>
-          <div className="flex items-center text-gray-600">
+          <div className="flex items-center text-gray-700">
             <UserGroupIcon className="w-4 h-4 mr-2 flex-shrink-0" />
-            <span>{project.teamMembers?.length || 0} members</span>
+            <span className="font-medium">{project.teamMembers?.length || 0} members</span>
           </div>
-          <div className="flex items-center text-gray-600">
+          <div className="flex items-center text-gray-700">
             <ClockIcon className="w-4 h-4 mr-2 flex-shrink-0" />
-            <span>{project.tasks?.length || 0} tasks</span>
+            <span className="font-medium">{project.tasks?.length || 0} tasks</span>
           </div>
-          <div className="flex items-center text-gray-600">
+          <div className="flex items-center text-gray-700">
             <CurrencyDollarIcon className="w-4 h-4 mr-2 flex-shrink-0" />
-            <span className="truncate">{formatCurrency(project.budget)}</span>
+            <span className="truncate font-medium">{formatCurrency(project.budget)}</span>
           </div>
         </div>
-        {/* Project Manager */}
-        {project.projectManager && (
+        {/* Project Manager and Department */}
+        {(project.projectManager || project.department) && (
           <div className="mt-3 pt-3 border-t border-gray-200">
-            <div className="flex items-center text-xs text-gray-500">
-              <span className="font-medium">PM:</span>
-              <span className="ml-1 truncate">{project.projectManager.name || 'N/A'}</span>
+            <div className="flex items-center justify-between text-xs text-gray-600">
+              <div className="flex items-center">
+                {project.projectManager ? (
+                  <>
+                    <span className="font-semibold">PM:</span>
+                    <span className="ml-1 truncate">{project.projectManager.name || 'N/A'}</span>
+                  </>
+                ) : (
+                  <span className="text-gray-400">No PM assigned</span>
+                )}
+              </div>
+              {project.department && (
+                <div className="flex items-center">
+                  <span className="font-semibold">Dept:</span>
+                  <span className="ml-1 truncate capitalize">{project.department}</span>
+                </div>
+              )}
             </div>
           </div>
         )}

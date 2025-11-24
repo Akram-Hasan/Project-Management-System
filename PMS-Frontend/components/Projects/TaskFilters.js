@@ -2,12 +2,15 @@ import { useState, useEffect } from "react";
 import { useQuery } from "react-query";
 import { api } from "../../utils/api";
 import { XMarkIcon } from "@heroicons/react/24/outline";
+import FilterSelect from "../UI/FilterSelect";
 
 export default function TaskFilters({
   filters,
   onFilterChange,
   onClearFilters,
   projectId,
+  users = [], // Accept users as prop for global task filtering
+  projects = [], // Accept projects as prop for global task filtering
 }) {
   const [localFilters, setLocalFilters] = useState(filters);
 
@@ -22,13 +25,16 @@ export default function TaskFilters({
   );
 
   const projectTeamMembers = projectData?.data?.project?.teamMembers || [];
+  
+  // Use all users if provided (for global task filtering), otherwise use project team members
+  const assigneeOptions = users.length > 0 ? users : projectTeamMembers;
 
   const priorityOptions = [
     { value: "", label: "All Priorities" },
     { value: "low", label: "Low" },
     { value: "medium", label: "Medium" },
     { value: "high", label: "High" },
-    { value: "urgent", label: "Urgent" },
+    { value: "critical", label: "Critical" }, // Changed from "urgent" to "critical" to match backend model
   ];
 
   const dueDateOptions = [
@@ -41,6 +47,15 @@ export default function TaskFilters({
     { value: "no_due_date", label: "No Due Date" },
   ];
 
+  const statusOptions = [
+    { value: "", label: "All Statuses" },
+    { value: "todo", label: "To Do" },
+    { value: "in_progress", label: "In Progress" },
+    { value: "review", label: "Review" },
+    { value: "testing", label: "Testing" },
+    { value: "completed", label: "Completed" },
+  ];
+
   useEffect(() => {
     setLocalFilters(filters);
   }, [filters]);
@@ -51,11 +66,18 @@ export default function TaskFilters({
     onFilterChange(newFilters);
   };
 
+  const handleFilterSelectChange = (e) => {
+    const { name, value } = e.target;
+    handleFilterChange(name, value);
+  };
+
   const handleClearFilters = () => {
     setLocalFilters({
       priority: "",
-      assignee: "",
+      assignedTo: "",
       dueDate: "",
+      status: "",
+      project: "",
     });
     onClearFilters();
   };
@@ -65,7 +87,7 @@ export default function TaskFilters({
   );
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 filter-dropdown">
       <div className="flex items-center justify-between">
         <h3 className="text-sm font-medium text-gray-900">Filter Tasks</h3>
         {hasActiveFilters && (
@@ -79,23 +101,19 @@ export default function TaskFilters({
         )}
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
         {/* Priority Filter */}
         <div>
           <label className="block text-sm font-medium text-gray-700 mb-1">
             Priority
           </label>
-          <select
+          <FilterSelect
+            name="priority"
             value={localFilters.priority}
-            onChange={(e) => handleFilterChange("priority", e.target.value)}
-            className="w-full px-3 py-2 border border-gray-300 rounded-md focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-          >
-            {priorityOptions.map((option) => (
-              <option key={option.value} value={option.value}>
-                {option.label}
-              </option>
-            ))}
-          </select>
+            onChange={handleFilterSelectChange}
+            options={priorityOptions}
+            placeholder="All Priorities"
+          />
         </div>
 
         {/* Assignee Filter */}
@@ -103,19 +121,54 @@ export default function TaskFilters({
           <label className="block text-sm font-medium text-gray-700 mb-1">
             Assignee
           </label>
-          <select
-            value={localFilters.assignee}
-            onChange={(e) => handleFilterChange("assignee", e.target.value)}
-            className="w-full px-3 py-2 border border-gray-300 rounded-md focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-          >
-            <option value="">All Assignees</option>
-            <option value="unassigned">Unassigned</option>
-            {projectTeamMembers.map((member) => (
-              <option key={member._id} value={member._id}>
-                {member.name}
-              </option>
-            ))}
-          </select>
+          <FilterSelect
+            name="assignedTo"
+            value={localFilters.assignedTo}
+            onChange={handleFilterSelectChange}
+            options={[
+              { value: "", label: "All Assignees" },
+              { value: "unassigned", label: "Unassigned" },
+              ...assigneeOptions.map((member) => ({
+                value: member._id,
+                label: member.name,
+              })),
+            ]}
+            placeholder="All Assignees"
+          />
+        </div>
+
+        {/* Status Filter */}
+        <div>
+          <label className="block text-sm font-medium text-gray-700 mb-1">
+            Status
+          </label>
+          <FilterSelect
+            name="status"
+            value={localFilters.status}
+            onChange={handleFilterSelectChange}
+            options={statusOptions}
+            placeholder="All Statuses"
+          />
+        </div>
+
+        {/* Project Filter */}
+        <div>
+          <label className="block text-sm font-medium text-gray-700 mb-1">
+            Project
+          </label>
+          <FilterSelect
+            name="project"
+            value={localFilters.project}
+            onChange={handleFilterSelectChange}
+            options={[
+              { value: "", label: "All Projects" },
+              ...projects.map((project) => ({
+                value: project._id,
+                label: project.name,
+              })),
+            ]}
+            placeholder="All Projects"
+          />
         </div>
 
         {/* Due Date Filter */}
@@ -123,17 +176,13 @@ export default function TaskFilters({
           <label className="block text-sm font-medium text-gray-700 mb-1">
             Due Date
           </label>
-          <select
+          <FilterSelect
+            name="dueDate"
             value={localFilters.dueDate}
-            onChange={(e) => handleFilterChange("dueDate", e.target.value)}
-            className="w-full px-3 py-2 border border-gray-300 rounded-md focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-          >
-            {dueDateOptions.map((option) => (
-              <option key={option.value} value={option.value}>
-                {option.label}
-              </option>
-            ))}
-          </select>
+            onChange={handleFilterSelectChange}
+            options={dueDateOptions}
+            placeholder="All Due Dates"
+          />
         </div>
       </div>
 
@@ -151,14 +200,32 @@ export default function TaskFilters({
               }
             </span>
           )}
-          {localFilters.assignee && (
+          {localFilters.assignedTo && (
             <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-800">
               Assignee:{" "}
-              {localFilters.assignee === "unassigned"
+              {localFilters.assignedTo === "unassigned"
                 ? "Unassigned"
-                : projectTeamMembers.find(
-                    (m) => m._id === localFilters.assignee
+                : assigneeOptions.find(
+                    (m) => m._id === localFilters.assignedTo
                   )?.name}
+            </span>
+          )}
+          {localFilters.status && (
+            <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-indigo-100 text-indigo-800">
+              Status:{" "}
+              {
+                statusOptions.find((opt) => opt.value === localFilters.status)
+                  ?.label
+              }
+            </span>
+          )}
+          {localFilters.project && (
+            <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-orange-100 text-orange-800">
+              Project:{" "}
+              {
+                projects.find((p) => p._id === localFilters.project)
+                  ?.name
+              }
             </span>
           )}
           {localFilters.dueDate && (

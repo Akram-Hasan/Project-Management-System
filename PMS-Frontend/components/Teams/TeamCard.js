@@ -62,7 +62,10 @@ export default function TeamCard({ team, onEdit, onView, onDelete }) {
                 <Menu.Item>
                   {({ active }) => (
                     <button
-                      onClick={onView}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onView();
+                      }}
                       className={`${
                         active ? "bg-gray-100" : ""
                       } flex w-full items-center px-4 py-2 text-sm text-gray-700`}
@@ -75,12 +78,15 @@ export default function TeamCard({ team, onEdit, onView, onDelete }) {
                 {canEdit && (
                   <Menu.Item>
                     {({ active }) => (
-                      <button
-                        onClick={onEdit}
-                        className={`${
-                          active ? "bg-gray-100" : ""
-                        } flex w-full items-center px-4 py-2 text-sm text-gray-700`}
-                      >
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onEdit();
+                      }}
+                      className={`${
+                        active ? "bg-gray-100" : ""
+                      } flex w-full items-center px-4 py-2 text-sm text-gray-700`}
+                    >
                         <PencilIcon className="w-4 h-4 mr-3" />
                         Edit Team
                       </button>
@@ -90,13 +96,16 @@ export default function TeamCard({ team, onEdit, onView, onDelete }) {
                 {canDelete && (
                   <Menu.Item>
                     {({ active }) => (
-                      <button
-                        onClick={onDelete}
-                        disabled={isDeleting}
-                        className={`${
-                          active ? "bg-gray-100" : ""
-                        } flex w-full items-center px-4 py-2 text-sm text-red-700 disabled:opacity-50`}
-                      >
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onDelete();
+                      }}
+                      disabled={isDeleting}
+                      className={`${
+                        active ? "bg-gray-100" : ""
+                      } flex w-full items-center px-4 py-2 text-sm text-red-700 disabled:opacity-50`}
+                    >
                         <TrashIcon className="w-4 h-4 mr-3" />
                         {isDeleting ? "Deleting..." : "Delete Team"}
                       </button>

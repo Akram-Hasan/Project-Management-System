@@ -63,6 +63,23 @@ export default function ProjectOverview({ project, canEdit }) {
 
   const daysRemaining = getDaysRemaining();
 
+  const formatCurrency = (amount) => {
+    if (!amount && amount !== 0) return "Not set";
+    const currency = project.currency || "USD";
+    const locale = currency === "INR" ? "en-IN" : "en-US";
+    try {
+      return new Intl.NumberFormat(locale, {
+        style: "currency",
+        currency,
+      }).format(Number(amount));
+    } catch (_) {
+      return new Intl.NumberFormat("en-US", {
+        style: "currency",
+        currency: "USD",
+      }).format(Number(amount));
+    }
+  };
+
   return (
     <div className="space-y-6">
       {/* Project Summary */}
@@ -272,8 +289,8 @@ export default function ProjectOverview({ project, canEdit }) {
                       <div className="text-sm font-medium text-gray-900 truncate">
                         {userObj.name}
                       </div>
-                      <div className="text-sm text-gray-600 truncate">
-                        {memberRole}
+                      <div className="text-sm text-gray-600 truncate capitalize">
+                        {userObj.role} • {userObj.department}
                       </div>
                     </div>
                   </div>

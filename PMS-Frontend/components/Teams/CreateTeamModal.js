@@ -9,6 +9,8 @@ import {
   UserGroupIcon,
   MagnifyingGlassIcon,
 } from "@heroicons/react/24/outline";
+import FilterSelect from "../UI/FilterSelect";
+import { useDepartments } from "../../hooks/useDepartments";
 
 export default function CreateTeamModal({
   isOpen,
@@ -17,6 +19,7 @@ export default function CreateTeamModal({
   isLoading,
 }) {
   const { user } = useAuth();
+  const { departmentOptions } = useDepartments();
   const [formData, setFormData] = useState({
     name: "",
     description: "",
@@ -35,16 +38,6 @@ export default function CreateTeamModal({
   });
 
   const users = usersData?.data?.users || [];
-
-  const departmentOptions = [
-    { value: "development", label: "Development" },
-    { value: "design", label: "Design" },
-    { value: "marketing", label: "Marketing" },
-    { value: "sales", label: "Sales" },
-    { value: "support", label: "Support" },
-    { value: "hr", label: "Human Resources" },
-    { value: "finance", label: "Finance" },
-  ];
 
   useEffect(() => {
     if (isOpen) {
@@ -211,23 +204,14 @@ export default function CreateTeamModal({
                         <label className="block text-sm font-medium text-gray-700 mb-1">
                           Department *
                         </label>
-                        <select
+                        <FilterSelect
                           name="department"
                           value={formData.department}
                           onChange={handleInputChange}
-                          className={`w-full px-3 py-2 border rounded-md focus:ring-2 focus:ring-blue-500 focus:border-transparent ${
-                            errors.department
-                              ? "border-red-300"
-                              : "border-gray-300"
-                          }`}
-                        >
-                          <option value="">Select Department</option>
-                          {departmentOptions.map((option) => (
-                            <option key={option.value} value={option.value}>
-                              {option.label}
-                            </option>
-                          ))}
-                        </select>
+                          options={departmentOptions}
+                          placeholder="Select Department"
+                          className={errors.department ? "border-red-300" : ""}
+                        />
                         {errors.department && (
                           <p className="text-red-500 text-xs mt-1">
                             {errors.department}
@@ -270,27 +254,26 @@ export default function CreateTeamModal({
                       <label className="block text-sm font-medium text-gray-700 mb-1">
                         Select Team Lead *
                       </label>
-                      <select
+                      <FilterSelect
                         name="teamLead"
                         value={formData.teamLead}
                         onChange={handleInputChange}
-                        className={`w-full px-3 py-2 border rounded-md focus:ring-2 focus:ring-blue-500 focus:border-transparent ${
-                          errors.teamLead ? "border-red-300" : "border-gray-300"
-                        }`}
-                      >
-                        <option value="">Select Team Lead</option>
-                        {users
-                          .filter((user) =>
-                            ["admin", "team_lead", "project_manager"].includes(
-                              user.role
+                        options={[
+                          { value: "", label: "Select Team Lead" },
+                          ...users
+                            .filter((user) =>
+                              ["admin", "team_lead", "project_manager"].includes(
+                                user.role
+                              )
                             )
-                          )
-                          .map((user) => (
-                            <option key={user._id} value={user._id}>
-                              {user.name} ({user.role})
-                            </option>
-                          ))}
-                      </select>
+                            .map((user) => ({
+                              value: user._id,
+                              label: `${user.name} (${user.role})`,
+                            })),
+                        ]}
+                        placeholder="Select Team Lead"
+                        className={errors.teamLead ? "border-red-300" : ""}
+                      />
                       {errors.teamLead && (
                         <p className="text-red-500 text-xs mt-1">
                           {errors.teamLead}

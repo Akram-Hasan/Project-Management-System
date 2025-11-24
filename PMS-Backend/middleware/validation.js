@@ -53,8 +53,9 @@ const validateUserRegistration = [
 
   body("department")
     .optional()
-    .isIn(["development", "design", "testing", "management", "hr", "marketing"])
-    .withMessage("Invalid department"),
+    .trim()
+    .isLength({ min: 1, max: 100 })
+    .withMessage("Department must be between 1 and 100 characters"),
 
   handleValidationErrors,
 ];
@@ -168,8 +169,9 @@ const validateTeam = [
     .withMessage("Description cannot exceed 500 characters"),
 
   body("department")
-    .isIn(["development", "design", "testing", "management", "hr", "marketing"])
-    .withMessage("Invalid department"),
+    .trim()
+    .isLength({ min: 1, max: 100 })
+    .withMessage("Department must be between 1 and 100 characters"),
 
   body("teamLead").isMongoId().withMessage("Invalid team lead ID"),
 

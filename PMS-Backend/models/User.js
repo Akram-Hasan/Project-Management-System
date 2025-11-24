@@ -1,5 +1,6 @@
 const mongoose = require("mongoose");
 const bcrypt = require("bcryptjs");
+const Department = require("./Department");
 
 const userSchema = new mongoose.Schema(
   {
@@ -23,25 +24,18 @@ const userSchema = new mongoose.Schema(
     password: {
       type: String,
       required: [true, "Password is required"],
-      minlength: [6, "Password must be at least 6 characters"],
+      minlength: [8, "Password must be at least 8 characters"],
       select: false, // Don't include password in queries by default
     },
     role: {
       type: String,
-      enum: ["admin", "user"],
+      enum: ["superAdmin", "admin", "user"],
       default: "user",
     },
     department: {
       type: String,
-      enum: [
-        "development",
-        "design",
-        "testing",
-        "management",
-        "hr",
-        "marketing",
-      ],
-      default: "development",
+      trim: true,
+      lowercase: true,
     },
     avatar: {
       type: String,
@@ -81,11 +75,45 @@ const userSchema = new mongoose.Schema(
         ref: "Team",
       },
     ],
+    resetPasswordToken: {
+      type: String,
+      default: null,
+    },
+    resetPasswordExpires: {
+      type: Date,
+      default: null,
+    },
+    notificationPreferences: {
+      emailNotifications: {
+        type: Boolean,
+        default: true,
+      },
+      projectAllotment: {
+        type: Boolean,
+        default: true,
+      },
+      taskAssignments: {
+        type: Boolean,
+        default: true,
+      },
+    },
   },
   {
     timestamps: true,
   }
 );
+
+// Custom validation for department
+userSchema.path('department').validate(async function(value) {
+  if (!value) return true; // Allow empty department
+  
+  try {
+    const department = await Department.findOne({ name: value.toLowerCase() });
+    return !!department;
+  } catch (error) {
+    return false;
+  }
+}, 'Department does not exist in the system');
 
 // Index for better query performance
 userSchema.index({ email: 1 });
@@ -108,18 +136,33 @@ userSchema.pre("save", async function (next) {
 // Compare password method
 userSchema.methods.comparePassword = async function (candidatePassword) {
   try {
-    console.log("\ud83d� comparePassword called for:", this.email);
-    console.log("   Candidate password length:", candidatePassword?.length);
-    console.log("   Stored hash starts with:", this.password?.substring(0, 10));
     
     const result = await bcrypt.compare(candidatePassword, this.password);
-    console.log("   Comparison result:", result ? "\u2705 MATCH" : "\u274c NO MATCH");
     
     return result;
   } catch (error) {
-    console.error("   \u274c Error in comparePassword:", error.message);
     return false;
   }
+};
+
+// Generate password reset token
+userSchema.methods.generatePasswordResetToken = function() {
+  const crypto = require('crypto');
+  const resetToken = crypto.randomBytes(32).toString('hex');
+  
+  // Hash the token and set to resetPasswordToken field
+  this.resetPasswordToken = crypto.createHash('sha256').update(resetToken).digest('hex');
+  
+  // Set expire time (15 minutes from now)
+  this.resetPasswordExpires = Date.now() + 15 * 60 * 1000;
+  
+  return resetToken;
+};
+
+// Clear password reset token
+userSchema.methods.clearPasswordResetToken = function() {
+  this.resetPasswordToken = undefined;
+  this.resetPasswordExpires = undefined;
 };
 
 // Get user's full name

@@ -17,12 +17,6 @@ const authenticateToken = async (req, res, next) => {
     const decoded = jwt.verify(token, process.env.JWT_SECRET);
     const user = await User.findById(decoded.userId).select("-password");
 
-    console.log("Auth middleware - decoded token:", decoded);
-    console.log(
-      "Auth middleware - found user:",
-      user ? `${user.email} (${user.role})` : "Not found"
-    );
-
     if (!user) {
       return res.status(401).json({
         success: false,
@@ -86,14 +80,17 @@ const requireRole = (roles) => {
   };
 };
 
-// Check if user is admin
-const requireAdmin = requireRole(["admin"]);
+// Check if user is admin (both admin and superAdmin can access)
+const requireAdmin = requireRole(["admin", "superAdmin"]);
+
+// Check if user is superAdmin only
+const requireSuperAdmin = requireRole(["superAdmin"]);
 
 // For backward compatibility - requireManager now also requires admin
-const requireManager = requireRole(["admin"]);
+const requireManager = requireRole(["admin", "superAdmin"]);
 
 // For backward compatibility - requireTeamLead now also requires admin
-const requireTeamLead = requireRole(["admin"]);
+const requireTeamLead = requireRole(["admin", "superAdmin"]);
 
 // Optional authentication (doesn't fail if no token)
 const optionalAuth = async (req, res, next) => {
@@ -121,6 +118,7 @@ module.exports = {
   authenticateToken,
   requireRole,
   requireAdmin,
+  requireSuperAdmin,
   requireManager,
   requireTeamLead,
   optionalAuth,

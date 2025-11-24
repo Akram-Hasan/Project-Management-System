@@ -18,12 +18,12 @@ const seedDefaultAdmin = async () => {
       return;
     }
 
-    // Create the permanent admin account
+    // Create the permanent superAdmin account
     const admin = new User({
       name: adminName,
       email: adminEmail,
       password: adminPassword,
-      role: "admin",
+      role: "superAdmin",
       department: "management",
       designation: "System Administrator",
       isActive: true,
@@ -31,7 +31,7 @@ const seedDefaultAdmin = async () => {
 
     await admin.save();
 
-    console.log("🔐 Default admin account created successfully!");
+    console.log("🔐 Default super admin account created successfully!");
     console.log("📧 Email:", adminEmail);
     console.log("🔑 Password:", adminPassword);
     console.log("⚠️  Please change the password after first login!");

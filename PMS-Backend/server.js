@@ -5,6 +5,7 @@ const dotenv = require("dotenv");
 const http = require("http");
 const socketIo = require("socket.io");
 const { seedDefaultAdmin } = require("./scripts/seedAdmin");
+const { seedDefaultDepartments } = require("./scripts/seedDepartments");
 
 // Load environment variables
 dotenv.config();
@@ -13,9 +14,13 @@ dotenv.config();
 const authRoutes = require("./routes/auth");
 const userRoutes = require("./routes/users");
 const projectRoutes = require("./routes/projects");
+const projectHistoryRoutes = require("./routes/projectHistory");
 const taskRoutes = require("./routes/tasks");
+const taskHistoryRoutes = require("./routes/taskHistory");
 const teamRoutes = require("./routes/teams");
 const dashboardRoutes = require("./routes/dashboard");
+const departmentRoutes = require("./routes/departments");
+const timelineRoutes = require("./routes/timelines");
 
 const app = express();
 const server = http.createServer(app);
@@ -51,8 +56,9 @@ mongoose
   )
   .then(async () => {
     console.log("✅ Connected to MongoDB successfully");
-    // Seed default admin account
+    // Seed defaults
     await seedDefaultAdmin();
+    await seedDefaultDepartments();
   })
   .catch((error) => {
     console.error("❌ MongoDB connection error:", error);
@@ -94,9 +100,13 @@ app.use((req, res, next) => {
 app.use("/api/auth", authRoutes);
 app.use("/api/users", userRoutes);
 app.use("/api/projects", projectRoutes);
+app.use("/api/projects", projectHistoryRoutes);
+app.use("/api/tasks", taskHistoryRoutes); // Register taskHistory routes first
 app.use("/api/tasks", taskRoutes);
 app.use("/api/teams", teamRoutes);
 app.use("/api/dashboard", dashboardRoutes);
+app.use("/api/departments", departmentRoutes);
+app.use("/api/timelines", timelineRoutes);
 
 // Health check endpoint
 app.get("/api/health", (req, res) => {

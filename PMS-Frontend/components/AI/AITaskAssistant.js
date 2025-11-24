@@ -34,16 +34,16 @@ export default function AITaskAssistant({ isOpen, onClose, onTaskGenerated }) {
   const parsePromptToTask = (promptText) => {
     // Smart parsing logic to extract task details from natural language
     const lowerPrompt = promptText.toLowerCase();
-    
     // Detect priority
     let priority = "medium";
-    if (lowerPrompt.includes("urgent") || lowerPrompt.includes("asap") || lowerPrompt.includes("critical")) {
+    if (lowerPrompt.includes("critical")) {
       priority = "critical";
     } else if (lowerPrompt.includes("high priority") || lowerPrompt.includes("important")) {
       priority = "high";
     } else if (lowerPrompt.includes("low priority") || lowerPrompt.includes("when possible")) {
       priority = "low";
     }
+    // Remove "urgent" references and keep only "critical" as it matches the backend model
 
     // Detect due date
     let dueDate = "";

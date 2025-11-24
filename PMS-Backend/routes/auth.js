@@ -6,6 +6,7 @@ const {
   validateUserLogin,
 } = require("../middleware/validation");
 const { authenticateToken } = require("../middleware/auth");
+const { sendPasswordResetEmail, sendWelcomeEmail } = require("../services/emailService");
 
 const router = express.Router();
 
@@ -55,6 +56,15 @@ router.post("/register", validateUserRegistration, async (req, res) => {
 
     await user.save();
 
+    // Send welcome email
+    try {
+      await sendWelcomeEmail(user.email, user.name);
+    } catch (emailError) {
+      console.error('❌ Failed to send welcome email:', emailError);
+      // Don't fail the registration if email sending fails
+      // The user is still created successfully
+    }
+
     // Generate token
     const token = generateToken(user._id);
 
@@ -95,23 +105,17 @@ router.post("/login", validateUserLogin, async (req, res) => {
   try {
     const { email, password } = req.body;
 
-    console.log("🔐 Login attempt:", { email, passwordLength: password?.length });
-
     // Find user and include password for comparison
     const user = await User.findOne({ email }).select("+password");
     if (!user) {
-      console.log("❌ User not found:", email);
       return res.status(401).json({
         success: false,
         message: "Invalid credentials",
       });
     }
 
-    console.log("✅ User found:", { email: user.email, role: user.role, isActive: user.isActive });
-
     // Check if user is active
     if (!user.isActive) {
-      console.log("❌ User inactive:", email);
       return res.status(401).json({
         success: false,
         message: "Account is deactivated. Please contact administrator.",
@@ -119,19 +123,14 @@ router.post("/login", validateUserLogin, async (req, res) => {
     }
 
     // Compare password
-    console.log("🔐 Comparing password...");
     const isPasswordValid = await user.comparePassword(password);
-    console.log("🔐 Password valid:", isPasswordValid);
     
     if (!isPasswordValid) {
-      console.log("❌ Invalid password for:", email);
       return res.status(401).json({
         success: false,
         message: "Invalid credentials",
       });
     }
-
-    console.log("✅ Password valid for:", email);
 
     // Update last login
     user.lastLogin = new Date();
@@ -201,7 +200,7 @@ router.get("/me", authenticateToken, async (req, res) => {
 // @access  Private
 router.put("/profile", authenticateToken, async (req, res) => {
   try {
-    const { name, phone, designation, skills, avatar } = req.body;
+    const { name, phone, designation, skills, avatar, department } = req.body;
 
     const updateData = {};
     if (name) updateData.name = name;
@@ -209,6 +208,7 @@ router.put("/profile", authenticateToken, async (req, res) => {
     if (designation) updateData.designation = designation;
     if (skills) updateData.skills = skills;
     if (avatar) updateData.avatar = avatar;
+    if (department) updateData.department = department;
 
     const user = await User.findByIdAndUpdate(req.user._id, updateData, {
       new: true,
@@ -243,10 +243,10 @@ router.put("/change-password", authenticateToken, async (req, res) => {
       });
     }
 
-    if (newPassword.length < 6) {
+    if (newPassword.length < 8) {
       return res.status(400).json({
         success: false,
-        message: "New password must be at least 6 characters long",
+        message: "New password must be at least 8 characters long",
       });
     }
 
@@ -319,7 +319,7 @@ router.post("/update-role", authenticateToken, async (req, res) => {
   try {
     const { role } = req.body;
 
-    if (!["admin", "user"].includes(role)) {
+    if (!["admin", "superAdmin", "user"].includes(role)) {
       return res.status(400).json({
         success: false,
         message: "Invalid role",
@@ -342,6 +342,224 @@ router.post("/update-role", authenticateToken, async (req, res) => {
     res.status(500).json({
       success: false,
       message: "Failed to update role",
+    });
+  }
+});
+
+// @route   POST /api/auth/forgot-password
+// @desc    Send password reset email
+// @access  Public
+router.post("/forgot-password", async (req, res) => {
+  try {
+    const { email } = req.body;
+
+    if (!email) {
+      return res.status(400).json({
+        success: false,
+        message: "Email is required",
+      });
+    }
+
+    // Find user by email
+    const user = await User.findOne({ email });
+    if (!user) {
+      // Don't reveal if email exists or not for security
+      return res.json({
+        success: true,
+        message: "If an account with that email exists, we've sent a password reset link.",
+      });
+    }
+
+    // Generate reset token
+    const resetToken = user.generatePasswordResetToken();
+    await user.save();
+
+    const resetUrl = `${process.env.FRONTEND_URL || 'http://localhost:3000'}/auth/reset-password?token=${resetToken}`;
+    
+
+    // Send email with reset link
+    try {
+      await sendPasswordResetEmail(user.email, resetUrl, user.name);
+    } catch (emailError) {
+      console.error('Failed to send password reset email:', emailError);
+      // Don't fail the request if email sending fails
+      // The reset token is still valid and can be used
+    }
+
+    res.json({
+      success: true,
+      message: "If an account with that email exists, we've sent a password reset link.",
+      // Only include resetUrl in development
+      ...(process.env.NODE_ENV === 'development' && { resetUrl }),
+    });
+  } catch (error) {
+    console.error("Forgot password error:", error);
+    res.status(500).json({
+      success: false,
+      message: "Failed to process password reset request",
+    });
+  }
+});
+
+// @route   POST /api/auth/reset-password
+// @desc    Reset password with token
+// @access  Public
+router.post("/reset-password", async (req, res) => {
+  try {
+    const { token, password } = req.body;
+
+    if (!token || !password) {
+      return res.status(400).json({
+        success: false,
+        message: "Token and password are required",
+      });
+    }
+
+    // Hash the token to compare with stored hash
+    const crypto = require('crypto');
+    const hashedToken = crypto.createHash('sha256').update(token).digest('hex');
+
+    // Find user with valid reset token
+    const user = await User.findOne({
+      resetPasswordToken: hashedToken,
+      resetPasswordExpires: { $gt: Date.now() },
+    });
+
+    if (!user) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid or expired reset token",
+      });
+    }
+
+    // Update password and clear reset token
+    user.password = password;
+    user.clearPasswordResetToken();
+    await user.save();
+
+    res.json({
+      success: true,
+      message: "Password has been reset successfully",
+    });
+  } catch (error) {
+    console.error("Reset password error:", error);
+    res.status(500).json({
+      success: false,
+      message: "Failed to reset password",
+    });
+  }
+});
+
+// @route   POST /api/auth/test-email
+// @desc    Test email functionality
+// @access  Public (for development only)
+router.post("/test-email", async (req, res) => {
+  try {
+    const { email } = req.body;
+    
+    if (!email) {
+      return res.status(400).json({
+        success: false,
+        message: "Email is required for testing",
+      });
+    }
+
+    console.log('🧪 Email config:', {
+      EMAIL_USER: process.env.EMAIL_USER ? 'Set' : 'Missing',
+      EMAIL_PASS: process.env.EMAIL_PASS ? 'Set' : 'Missing',
+      FROM_EMAIL: process.env.FROM_EMAIL ? 'Set' : 'Missing',
+      NODE_ENV: process.env.NODE_ENV
+    });
+
+    // Test email with a simple message
+    const testUrl = `${process.env.FRONTEND_URL || 'http://localhost:3000'}/auth/login`;
+    await sendPasswordResetEmail(email, testUrl, 'Test User');
+    
+    res.json({
+      success: true,
+      message: "Test email sent successfully",
+    });
+  } catch (error) {
+    console.error("Test email error:", error);
+    res.status(500).json({
+      success: false,
+      message: "Failed to send test email",
+      error: error.message,
+    });
+  }
+});
+
+// @route   GET /api/auth/notification-preferences
+// @desc    Get user notification preferences
+// @access  Private
+router.get("/notification-preferences", authenticateToken, async (req, res) => {
+  try {
+    const user = await User.findById(req.user._id).select("notificationPreferences");
+    
+    if (!user) {
+      return res.status(404).json({
+        success: false,
+        message: "User not found",
+      });
+    }
+
+    res.json({
+      success: true,
+      data: {
+        preferences: user.notificationPreferences || {
+          emailNotifications: true,
+          projectAllotment: true,
+          taskAssignments: true,
+        },
+      },
+    });
+  } catch (error) {
+    console.error("Get notification preferences error:", error);
+    res.status(500).json({
+      success: false,
+      message: "Failed to get notification preferences",
+    });
+  }
+});
+
+// @route   PUT /api/auth/notification-preferences
+// @desc    Update user notification preferences
+// @access  Private
+router.put("/notification-preferences", authenticateToken, async (req, res) => {
+  try {
+    const { emailNotifications, projectAllotment, taskAssignments } = req.body;
+
+    // If emailNotifications is false, disable all notifications
+    const updateData = {
+      "notificationPreferences.emailNotifications": emailNotifications !== undefined ? emailNotifications : true,
+      "notificationPreferences.projectAllotment": emailNotifications === false ? false : (projectAllotment !== undefined ? projectAllotment : true),
+      "notificationPreferences.taskAssignments": emailNotifications === false ? false : (taskAssignments !== undefined ? taskAssignments : true),
+    };
+
+    const user = await User.findByIdAndUpdate(req.user._id, updateData, {
+      new: true,
+      runValidators: true,
+    }).select("notificationPreferences");
+
+    if (!user) {
+      return res.status(404).json({
+        success: false,
+        message: "User not found",
+      });
+    }
+
+    res.json({
+      success: true,
+      message: "Notification preferences updated successfully",
+      data: {
+        preferences: user.notificationPreferences,
+      },
+    });
+  } catch (error) {
+    console.error("Update notification preferences error:", error);
+    res.status(500).json({
+      success: false,
+      message: "Failed to update notification preferences",
     });
   }
 });

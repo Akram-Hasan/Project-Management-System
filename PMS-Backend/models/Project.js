@@ -24,6 +24,11 @@ const projectSchema = new mongoose.Schema(
       enum: ["low", "medium", "high", "critical"],
       default: "medium",
     },
+    department: {
+      type: String,
+      trim: true,
+      default: "development",
+    },
     startDate: {
       type: Date,
       default: Date.now,
@@ -37,6 +42,11 @@ const projectSchema = new mongoose.Schema(
     budget: {
       type: Number,
       min: [0, "Budget cannot be negative"],
+    },
+    currency: {
+      type: String,
+      enum: ["USD", "INR"],
+      default: "USD",
     },
     client: {
       name: {

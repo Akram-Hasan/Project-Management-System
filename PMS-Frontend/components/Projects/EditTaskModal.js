@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { useQuery } from "react-query";
 import { useAuth } from "../../contexts/AuthContext";
 import { api } from "../../utils/api";
@@ -11,6 +11,7 @@ import {
   FlagIcon,
   ClockIcon,
 } from "@heroicons/react/24/outline";
+import FilterSelect from "../UI/FilterSelect";
 
 export default function EditTaskModal({
   task,
@@ -35,6 +36,12 @@ export default function EditTaskModal({
 
   const [errors, setErrors] = useState({});
   const [tagInput, setTagInput] = useState("");
+  const [showTitleMessage, setShowTitleMessage] = useState(false);
+  const [showDescriptionMessage, setShowDescriptionMessage] = useState(false);
+
+  // Character limits
+  const TITLE_MAX_LENGTH = 100;
+  const DESCRIPTION_MAX_LENGTH = 500;
 
   // Fetch available users
   const { data: usersData } = useQuery(
@@ -56,8 +63,21 @@ export default function EditTaskModal({
     }
   );
 
+  // Fetch selected project details if project is selected
+  const selectedProjectId = formData.project;
+  const { data: selectedProjectData } = useQuery(
+    ["project", selectedProjectId],
+    () => api.getProject(selectedProjectId),
+    {
+      enabled: isOpen && !!selectedProjectId,
+      staleTime: 5 * 60 * 1000, // 5 minutes
+    }
+  );
+
   const users = usersData?.data?.users || [];
   const projects = projectsData?.data?.projects || [];
+  const currentProject = selectedProjectData?.data?.project;
+  const projectTeamMembers = currentProject?.teamMembers || [];
 
   const statusOptions = [
     { value: "todo", label: "To Do" },
@@ -71,7 +91,6 @@ export default function EditTaskModal({
     { value: "low", label: "Low" },
     { value: "medium", label: "Medium" },
     { value: "high", label: "High" },
-    { value: "critical", label: "Critical" },
   ];
 
   useEffect(() => {
@@ -97,10 +116,20 @@ export default function EditTaskModal({
 
   const handleInputChange = (e) => {
     const { name, value } = e.target;
-    setFormData((prev) => ({
-      ...prev,
-      [name]: value,
-    }));
+    setFormData((prev) => {
+      // Clear assignedTo if project changes to prevent invalid assignments
+      if (name === 'project') {
+        return {
+          ...prev,
+          [name]: value,
+          assignedTo: '', // Clear assignment when project changes
+        };
+      }
+      return {
+        ...prev,
+        [name]: value,
+      };
+    });
 
     // Clear error when user starts typing
     if (errors[name]) {
@@ -110,6 +139,22 @@ export default function EditTaskModal({
       }));
     }
   };
+
+  // Memoize assignee options to filter based on project
+  const assigneeOptions = useMemo(() => {
+    // If we have a specific project, use its team members
+    if (currentProject && projectTeamMembers.length > 0) {
+      return projectTeamMembers.map((member) => ({
+        value: member.user?._id || member.user || member._id,
+        label: `${member.user?.name || member.name || 'Unknown'} (${member.role || 'member'})`,
+      }));
+    }
+    // Otherwise, use all available users
+    return users.map((user) => ({
+      value: user._id,
+      label: `${user.name} (${user.role})`,
+    }));
+  }, [currentProject, projectTeamMembers, users]);
 
   const handleAddTag = () => {
     if (tagInput.trim() && !formData.tags.includes(tagInput.trim())) {
@@ -138,12 +183,22 @@ export default function EditTaskModal({
   const validateForm = () => {
     const newErrors = {};
 
+    // Validate title field
     if (!formData.title.trim()) {
-      newErrors.title = "Task title is required";
+      newErrors.title = "Please enter task title.";
+    } else if (formData.title.length > TITLE_MAX_LENGTH) {
+      newErrors.title = `Title must be ${TITLE_MAX_LENGTH} characters or less`;
+    }
+
+    // Validate description field
+    if (formData.description.length > DESCRIPTION_MAX_LENGTH) {
+      newErrors.description = `Description must be ${DESCRIPTION_MAX_LENGTH} characters or less`;
     }
 
     if (formData.estimatedHours && isNaN(parseFloat(formData.estimatedHours))) {
       newErrors.estimatedHours = "Estimated hours must be a valid number";
+    } else if (formData.estimatedHours && parseFloat(formData.estimatedHours) > 1000) {
+      newErrors.estimatedHours = "Estimated hours cannot exceed 1000 hours";
     }
 
     if (formData.actualHours && isNaN(parseFloat(formData.actualHours))) {
@@ -235,10 +290,29 @@ export default function EditTaskModal({
                         name="title"
                         value={formData.title}
                         onChange={handleInputChange}
+                        onFocus={() => {
+                          // Clear error when field is focused
+                          if (errors.title) {
+                            setErrors((prev) => ({
+                              ...prev,
+                              title: "",
+                            }));
+                          }
+                        }}
+                        onBlur={() => {
+                          // Validate on blur - show error if field is empty
+                          if (!formData.title.trim()) {
+                            setErrors((prev) => ({
+                              ...prev,
+                              title: "Please enter task title.",
+                            }));
+                          }
+                        }}
                         className={`w-full px-3 py-2 border rounded-md focus:ring-2 focus:ring-blue-500 focus:border-transparent ${
                           errors.title ? "border-red-300" : "border-gray-300"
                         }`}
                         placeholder="Enter task title"
+                        maxLength={TITLE_MAX_LENGTH}
                       />
                       {errors.title && (
                         <p className="text-red-500 text-xs mt-1">
@@ -255,10 +329,46 @@ export default function EditTaskModal({
                         name="description"
                         value={formData.description}
                         onChange={handleInputChange}
+                        onFocus={() => {
+                          // Clear error when field is focused
+                          if (errors.description) {
+                            setErrors((prev) => ({
+                              ...prev,
+                              description: "",
+                            }));
+                          }
+                        }}
+                        onBlur={() => {
+                          // Validate on blur - show error if description exceeds limit
+                          if (formData.description.length > DESCRIPTION_MAX_LENGTH) {
+                            setErrors((prev) => ({
+                              ...prev,
+                              description: `Description must be ${DESCRIPTION_MAX_LENGTH} characters or less`,
+                            }));
+                          }
+                        }}
                         rows={3}
-                        className="w-full px-3 py-2 border border-gray-300 rounded-md focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                        className={`w-full px-3 py-2 border rounded-md focus:ring-2 focus:ring-blue-500 focus:border-transparent ${
+                          errors.description ? "border-red-300" : "border-gray-300"
+                        }`}
                         placeholder="Describe the task..."
+                        maxLength={DESCRIPTION_MAX_LENGTH}
                       />
+                      {errors.description && (
+                        <p className="text-red-500 text-xs mt-1">
+                          {errors.description}
+                        </p>
+                      )}
+                      <div className="flex justify-between items-center mt-1">
+                        <span className="text-xs text-gray-500">
+                          {formData.description.length}/{DESCRIPTION_MAX_LENGTH} characters
+                        </span>
+                        {formData.description.length > DESCRIPTION_MAX_LENGTH * 0.9 && (
+                          <span className="text-xs text-orange-600">
+                            {DESCRIPTION_MAX_LENGTH - formData.description.length} characters remaining
+                          </span>
+                        )}
+                      </div>
                     </div>
 
                     {/* Project selector */}
@@ -266,19 +376,19 @@ export default function EditTaskModal({
                       <label className="block text-sm font-medium text-gray-700 mb-1">
                         Project
                       </label>
-                      <select
+                      <FilterSelect
                         name="project"
                         value={formData.project}
                         onChange={handleInputChange}
-                        className="w-full px-3 py-2 border border-gray-300 rounded-md focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                      >
-                        <option value="">None (No Project)</option>
-                        {projects.map((proj) => (
-                          <option key={proj._id} value={proj._id}>
-                            {proj.name}
-                          </option>
-                        ))}
-                      </select>
+                        options={[
+                          { value: "", label: "None (No Project)" },
+                          ...projects.map((proj) => ({
+                            value: proj._id,
+                            label: proj.name,
+                          })),
+                        ]}
+                        placeholder="Select Project"
+                      />
                     </div>
 
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -286,36 +396,26 @@ export default function EditTaskModal({
                         <label className="block text-sm font-medium text-gray-700 mb-1">
                           Status
                         </label>
-                        <select
+                        <FilterSelect
                           name="status"
                           value={formData.status}
                           onChange={handleInputChange}
-                          className="w-full px-3 py-2 border border-gray-300 rounded-md focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                        >
-                          {statusOptions.map((option) => (
-                            <option key={option.value} value={option.value}>
-                              {option.label}
-                            </option>
-                          ))}
-                        </select>
+                          options={statusOptions}
+                          placeholder="Select Status"
+                        />
                       </div>
 
                       <div>
                         <label className="block text-sm font-medium text-gray-700 mb-1">
                           Priority
                         </label>
-                        <select
+                        <FilterSelect
                           name="priority"
                           value={formData.priority}
                           onChange={handleInputChange}
-                          className="w-full px-3 py-2 border border-gray-300 rounded-md focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                        >
-                          {priorityOptions.map((option) => (
-                            <option key={option.value} value={option.value}>
-                              {option.label}
-                            </option>
-                          ))}
-                        </select>
+                          options={priorityOptions}
+                          placeholder="Select Priority"
+                        />
                       </div>
                     </div>
                   </div>
@@ -331,19 +431,16 @@ export default function EditTaskModal({
                       <label className="block text-sm font-medium text-gray-700 mb-1">
                         Assign To
                       </label>
-                      <select
+                      <FilterSelect
                         name="assignedTo"
                         value={formData.assignedTo}
                         onChange={handleInputChange}
-                        className="w-full px-3 py-2 border border-gray-300 rounded-md focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                      >
-                        <option value="">Unassigned</option>
-                        {users.map((user) => (
-                          <option key={user._id} value={user._id}>
-                            {user.name} ({user.role})
-                          </option>
-                        ))}
-                      </select>
+                        options={[
+                          { value: "", label: "Unassigned" },
+                          ...assigneeOptions,
+                        ]}
+                        placeholder="Select Assignee"
+                      />
                     </div>
 
                     <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -369,6 +466,29 @@ export default function EditTaskModal({
                           name="estimatedHours"
                           value={formData.estimatedHours}
                           onChange={handleInputChange}
+                          onFocus={() => {
+                            // Clear error when field is focused
+                            if (errors.estimatedHours) {
+                              setErrors((prev) => ({
+                                ...prev,
+                                estimatedHours: "",
+                              }));
+                            }
+                          }}
+                          onBlur={() => {
+                            // Validate on blur - show error if hours are invalid
+                            if (formData.estimatedHours && isNaN(parseFloat(formData.estimatedHours))) {
+                              setErrors((prev) => ({
+                                ...prev,
+                                estimatedHours: "Estimated hours must be a valid number",
+                              }));
+                            } else if (formData.estimatedHours && parseFloat(formData.estimatedHours) > 1000) {
+                              setErrors((prev) => ({
+                                ...prev,
+                                estimatedHours: "Estimated hours cannot exceed 1000 hours",
+                              }));
+                            }
+                          }}
                           className={`w-full px-3 py-2 border rounded-md focus:ring-2 focus:ring-blue-500 focus:border-transparent ${
                             errors.estimatedHours
                               ? "border-red-300"
@@ -377,6 +497,7 @@ export default function EditTaskModal({
                           placeholder="0"
                           step="0.5"
                           min="0"
+                          max="1000"
                         />
                         {errors.estimatedHours && (
                           <p className="text-red-500 text-xs mt-1">
@@ -394,6 +515,24 @@ export default function EditTaskModal({
                           name="actualHours"
                           value={formData.actualHours}
                           onChange={handleInputChange}
+                          onFocus={() => {
+                            // Clear error when field is focused
+                            if (errors.actualHours) {
+                              setErrors((prev) => ({
+                                ...prev,
+                                actualHours: "",
+                              }));
+                            }
+                          }}
+                          onBlur={() => {
+                            // Validate on blur - show error if hours are invalid
+                            if (formData.actualHours && isNaN(parseFloat(formData.actualHours))) {
+                              setErrors((prev) => ({
+                                ...prev,
+                                actualHours: "Actual hours must be a valid number",
+                              }));
+                            }
+                          }}
                           className={`w-full px-3 py-2 border rounded-md focus:ring-2 focus:ring-blue-500 focus:border-transparent ${
                             errors.actualHours
                               ? "border-red-300"

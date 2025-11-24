@@ -6,6 +6,7 @@ import ProjectTasks from "./ProjectTasks";
 import ProjectTeam from "./ProjectTeam";
 import ProjectTimeline from "./ProjectTimeline";
 import ProjectFiles from "./ProjectFiles";
+import ProjectHistory from "./ProjectHistory";
 
 export default function ProjectTabs({
   project,
@@ -19,6 +20,7 @@ export default function ProjectTabs({
     { id: "team", name: "Team", component: ProjectTeam },
     { id: "timeline", name: "Timeline", component: ProjectTimeline },
     { id: "files", name: "Files", component: ProjectFiles },
+    { id: "history", name: "History", component: ProjectHistory },
   ];
 
   return (

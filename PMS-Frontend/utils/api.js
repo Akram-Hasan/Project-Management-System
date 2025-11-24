@@ -16,6 +16,19 @@ const api = axios.create({
 api.interceptors.request.use(
   (config) => {
     const token = Cookies.get("token");
+    try {
+      console.log("🔑 API Request Debug:", {
+        url: config?.url || 'unknown',
+        method: config?.method || 'unknown',
+        hasToken: !!token,
+        tokenLength: token?.length || 0,
+        baseURL: config?.baseURL || 'unknown',
+        timeout: config?.timeout || 'unknown',
+        headers: config?.headers || {}
+      });
+    } catch (logError) {
+      console.error("❌ Request logging failed:", logError);
+    }
     if (token) {
       config.headers.Authorization = `Bearer ${token}`;
     }
@@ -39,10 +52,49 @@ export const getProjects = async (filters = {}) => {
 // Response interceptor to handle errors
 api.interceptors.response.use(
   (response) => {
+    try {
+      console.log("📡 API Response Debug:", {
+        url: response?.config?.url || 'unknown',
+        method: response?.config?.method || 'unknown',
+        status: response?.status || 'unknown',
+        statusText: response?.statusText || 'unknown',
+        hasData: !!response?.data,
+        dataKeys: response?.data ? Object.keys(response.data) : [],
+        responseTime: response?.config?.metadata?.endTime - response?.config?.metadata?.startTime || 'unknown'
+      });
+    } catch (logError) {
+      console.error("❌ Response logging failed:", logError);
+    }
     return response;
   },
   (error) => {
     const { response } = error;
+    
+    // Safe error logging
+    try {
+      const errorInfo = {
+        url: error?.config?.url || error?.request?.config?.url || 'unknown',
+        method: error?.config?.method || error?.request?.config?.method || 'unknown',
+        status: response?.status || 'unknown',
+        statusText: response?.statusText || 'unknown',
+        message: response?.data?.message || error?.message || 'Unknown error',
+        errorType: error?.name || 'Unknown',
+        code: error?.code || 'unknown',
+        responseData: response?.data || null,
+        requestData: error?.config?.data || null
+      };
+      
+      console.error("❌ API Error Debug:", JSON.stringify(errorInfo, null, 2));
+      
+      // Also log the full error object for debugging
+      console.error("❌ Full Error Object:", JSON.stringify(error, null, 2));
+      if (response) {
+        console.error("❌ Response Object:", JSON.stringify(response, null, 2));
+      }
+    } catch (logError) {
+      console.error("❌ Error logging failed:", logError);
+      console.error("❌ Original error:", error);
+    }
 
     if (response?.status === 401) {
       // Unauthorized - clear token and redirect to login
@@ -50,7 +102,10 @@ api.interceptors.response.use(
       Cookies.remove("user");
 
       if (typeof window !== "undefined") {
-        window.location.href = "/auth/login";
+        // Only redirect if not already on login page
+        if (!window.location.pathname.includes('/auth/login')) {
+          window.location.href = "/auth/login";
+        }
       }
     } else if (response?.status === 403) {
       toast.error(
@@ -81,6 +136,10 @@ export const authAPI = {
   changePassword: (data) => api.put("/auth/change-password", data).then(res => res.data),
   refreshToken: () => api.post("/auth/refresh-token").then(res => res.data),
   logout: () => api.post("/auth/logout").then(res => res.data),
+  forgotPassword: (email) => api.post("/auth/forgot-password", { email }).then(res => res.data),
+  resetPassword: (token, password) => api.post("/auth/reset-password", { token, password }).then(res => res.data),
+  getNotificationPreferences: () => api.get("/auth/notification-preferences").then(res => res.data),
+  updateNotificationPreferences: (data) => api.put("/auth/notification-preferences", data).then(res => res.data),
 };
 
 export const usersAPI = {
@@ -92,6 +151,7 @@ export const usersAPI = {
   searchUsers: (query) => api.get("/users/search", { params: { q: query } }).then(res => res.data),
   getUserStats: () => api.get("/users/stats/overview").then(res => res.data),
   getAvailableUsers: (params) => api.get("/users/available", { params }).then(res => res.data),
+  getUserTasks: (userId, params) => api.get(`/tasks/user/${userId}`, { params }).then(res => res.data),
 };
 
 export const projectsAPI = {
@@ -105,6 +165,10 @@ export const projectsAPI = {
     api.post(`/projects/${projectId}/members`, { userId }).then(res => res.data),
   removeProjectMember: (projectId, userId) =>
     api.delete(`/projects/${projectId}/members/${userId}`).then(res => res.data),
+  getProjectHistory: (projectId, params) =>
+    api.get(`/projects/${projectId}/history`, { params }).then(res => res.data),
+  getProjectHistoryStats: (projectId) =>
+    api.get(`/projects/${projectId}/history/stats`).then(res => res.data),
 };
 
 export const tasksAPI = {
@@ -117,6 +181,8 @@ export const tasksAPI = {
   addSubtask: (id, data) => api.post(`/tasks/${id}/subtasks`, data).then(res => res.data),
   toggleSubtask: (taskId, subtaskId) =>
     api.put(`/tasks/${taskId}/subtasks/${subtaskId}`).then(res => res.data),
+  getTaskHistory: (taskId, params) => api.get(`/tasks/${taskId}/history`, { params }).then(res => res.data),
+  getTaskHistoryStats: (taskId) => api.get(`/tasks/${taskId}/history/stats`).then(res => res.data),
 };
 
 export const teamsAPI = {
@@ -133,6 +199,13 @@ export const teamsAPI = {
 
 export const dashboardAPI = {
   getDashboardStats: () => api.get("/dashboard/stats").then(res => res.data),
+};
+
+export const departmentsAPI = {
+  getDepartments: (params) => api.get("/departments", { params }).then(res => res.data),
+  createDepartment: (data) => api.post("/departments", data).then(res => res.data),
+  updateDepartment: (id, data) => api.put(`/departments/${id}`, data).then(res => res.data),
+  deleteDepartment: (id) => api.delete(`/departments/${id}`).then(res => res.data),
 };
 
 // Utility functions
@@ -169,6 +242,45 @@ export const uploadFile = async (file, endpoint) => {
   });
 };
 
+// Timeline APIs
+const timelinesAPI = {
+  getTimelines: async (projectId) => {
+    try {
+      const response = await api.get("/timelines", { params: { project: projectId } });
+      return response.data;
+    } catch (error) {
+      throw error;
+    }
+  },
+
+  createTimeline: async (timelineData) => {
+    try {
+      const response = await api.post("/timelines", timelineData);
+      return response.data;
+    } catch (error) {
+      throw error;
+    }
+  },
+
+  updateTimeline: async (id, timelineData) => {
+    try {
+      const response = await api.put(`/timelines/${id}`, timelineData);
+      return response.data;
+    } catch (error) {
+      throw error;
+    }
+  },
+
+  deleteTimeline: async (id) => {
+    try {
+      const response = await api.delete(`/timelines/${id}`);
+      return response.data;
+    } catch (error) {
+      throw error;
+    }
+  },
+};
+
 // Main API object with all methods
 const mainAPI = {
   // Auth
@@ -179,6 +291,10 @@ const mainAPI = {
   changePassword: authAPI.changePassword,
   refreshToken: authAPI.refreshToken,
   logout: authAPI.logout,
+  forgotPassword: authAPI.forgotPassword,
+  resetPassword: authAPI.resetPassword,
+  getNotificationPreferences: authAPI.getNotificationPreferences,
+  updateNotificationPreferences: authAPI.updateNotificationPreferences,
 
   // Users
   getUsers: usersAPI.getUsers,
@@ -189,6 +305,7 @@ const mainAPI = {
   searchUsers: usersAPI.searchUsers,
   getUserStats: usersAPI.getUserStats,
   getAvailableUsers: usersAPI.getAvailableUsers,
+  getUserTasks: usersAPI.getUserTasks,
 
   // Projects
   getProjects: projectsAPI.getProjects,
@@ -199,6 +316,8 @@ const mainAPI = {
   deleteProject: projectsAPI.deleteProject,
   addProjectMember: projectsAPI.addProjectMember,
   removeProjectMember: projectsAPI.removeProjectMember,
+  getProjectHistory: projectsAPI.getProjectHistory,
+  getProjectHistoryStats: projectsAPI.getProjectHistoryStats,
 
   // Tasks
   getTasks: tasksAPI.getTasks,
@@ -209,6 +328,8 @@ const mainAPI = {
   addComment: tasksAPI.addComment,
   addSubtask: tasksAPI.addSubtask,
   toggleSubtask: tasksAPI.toggleSubtask,
+  getTaskHistory: tasksAPI.getTaskHistory,
+  getTaskHistoryStats: tasksAPI.getTaskHistoryStats,
 
   // Teams
   getTeams: teamsAPI.getTeams,
@@ -222,6 +343,18 @@ const mainAPI = {
 
   // Dashboard
   getDashboardStats: dashboardAPI.getDashboardStats,
+  
+  // Departments
+  getDepartments: departmentsAPI.getDepartments,
+  createDepartment: departmentsAPI.createDepartment,
+  updateDepartment: departmentsAPI.updateDepartment,
+  deleteDepartment: departmentsAPI.deleteDepartment,
+
+  // Timelines
+  getTimelines: timelinesAPI.getTimelines,
+  createTimeline: timelinesAPI.createTimeline,
+  updateTimeline: timelinesAPI.updateTimeline,
+  deleteTimeline: timelinesAPI.deleteTimeline,
 };
 
 export { mainAPI as api };
